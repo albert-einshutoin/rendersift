@@ -174,7 +174,7 @@ def block_headline(s: dict) -> list[str]:
     t, a = s["timing"], s["agreement"]["new"]
     return [
         f"| | Servo | Chromium |", "|---|---|---|",
-        f"| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), {s['n_bug_cases']} bug cases | {_p(s['recall']['servo'])} | {_p(s['recall']['chromium'])} |",
+        f"| Recall (bug type, target id on the finding's or related element or their ancestors, every run; stricter levels in the match table), {s['n_bug_cases']} bug cases | {_p(s['recall']['servo'])} | {_p(s['recall']['chromium'])} |",
         f"| False positives, {s['n_clean_cases']} clean cases | {_p(s['fp']['servo'])} | {_p(s['fp']['chromium'])} |",
         f"| Localization (same-engine diff touches the bug), {s['n_bug_cases']} bug cases | {_p(s['localization']['servo'])} | {_p(s['localization']['chromium'])} |",
         f"| Warm check time (before + after + detector + diff), median / p90 | {t['servo']['check_median_ms']} / {t['servo']['check_p90_ms']} ms | {t['chromium']['check_median_ms']} / {t['chromium']['check_p90_ms']} ms |",

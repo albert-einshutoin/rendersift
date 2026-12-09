@@ -15,7 +15,7 @@ Runs per case: 5. Environment: see run_meta.json.
 
 | | Servo | Chromium |
 |---|---|---|
-| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), 40 bug cases | 100% | 100% |
+| Recall (bug type, target id on the finding's or related element or their ancestors, every run; stricter levels in the match table), 40 bug cases | 100% | 100% |
 | False positives, 20 clean cases | 0% | 0% |
 | Localization (same-engine diff touches the bug), 40 bug cases | 95.0% | 95.0% |
 | Warm check time (before + after + detector + diff), median / p90 | 1351.2 / 1572.9 ms | 1007.8 / 1329.1 ms |

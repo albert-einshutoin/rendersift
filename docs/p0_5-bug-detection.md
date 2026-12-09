@@ -92,7 +92,7 @@ One JavaScript expression walks the DOM using `getBoundingClientRect`, `getCompu
 ### Rules (fixed before the full run)
 
 - **New finding:** an `after` finding whose `(type, selector)` is absent from `before`, for the same engine and the same run.
-- **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. Because several targets are containers (`#tabs`, `#menu`, `#team`, `#dialog`, `#hero`), a strict `selector == #target` rule cannot match them by construction; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
+- **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. A strict `selector == #target` rule misses 12 of 40 cases per engine, where the finding landed on a descendant of the target or matched only through the related element; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
 - **Recall:** detected bug cases / 40. **Servo recall** in the threshold table is measured against the cases Chromium detects.
 - **False positive:** a clean case with ≥ 1 new finding in **any** run.
 - **Agreement:** set comparison of `(type, selector)` keys between engines, on run 0. Reported both for new findings and for all `after` findings.
@@ -164,7 +164,7 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 <!-- p0_5:headline -->
 | | Servo | Chromium |
 |---|---|---|
-| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), 40 bug cases | 100% | 100% |
+| Recall (bug type, target id on the finding's or related element or their ancestors, every run; stricter levels in the match table), 40 bug cases | 100% | 100% |
 | False positives, 20 clean cases | 0% | 0% |
 | Localization (same-engine diff touches the bug), 40 bug cases | 95.0% | 95.0% |
 | Warm check time (before + after + detector + diff), median / p90 | 1351.2 / 1572.9 ms | 1007.8 / 1329.1 ms |
@@ -206,7 +206,10 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 
 ### How closely the hit lands on the declared target
 
-The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run. Several targets are containers rather than leaves: `#tabs`, `#menu`, `#team`, `#dialog`, `#hero`. For those, the finding lands on a child, so strict matching cannot succeed by construction.
+The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run. The 12 strict misses per engine are the same cases on both engines:
+
+- **8 match only through an ancestor of the finding's element:** b10 `#tabs`, b15 `#menu`, b16 `#dialog` and b20 `#team`, at both viewports. In these cases the finding landed on a descendant of the target (for example a finding on `#tabs > button`).
+- **4 match only through the overlap's related element:** b03, where the finding is on `#inv-title` and the related element is the target `#price-badge`; and b04, where the finding is on a descendant of `#hero` and the related element is a descendant of the target `#features`. Both are `overlap` cases, which is why overlap is 0/4 at the element level.
 
 <!-- p0_5:match -->
 | Type | Cases | Lenient (headline rule) Servo / Chromium | Element or its ancestor Servo / Chromium | Element itself (strict) Servo / Chromium |
@@ -355,7 +358,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 
 1. **Which determinism counts:** exact pixels (Servo 159/168 and Chromium 167/168 with `full`, so the 100% threshold is not met) or within the P0 diff tolerance (168/168 on both, met)? Detector output is identical in every case either way.
 2. **The 200 ms teardown:** should `servo-render`'s fixed teardown be removed or overlapped, and the timing re-measured, before the speed comparison is used in the decision? This run does not show it can be removed safely.
-3. **Recall definition:** recall uses the lenient match rule (40/40 on both). Strict `#target` matching gives 28/40 on both, partly because several targets are containers. Is the lenient rule acceptable, or should targets be redefined to leaf elements?
+3. **Recall definition:** recall uses the lenient match rule (40/40 on both). Strict `#target` matching gives 28/40 on both, because in 8 cases the finding landed on a descendant of the target and in 4 overlap cases the target is on the related side. Is the lenient rule acceptable, or should targets be redefined to leaf elements?
 4. **Near-miss clean set:** is a clean set built just under the detector thresholds needed before the false-positive number is relied on?
 5. **Localization below the fold:** should full-page screenshots be added so the diff can see b01@1280 and b18@390-style bugs?
 6. **Timing setup:** should a run with matched settle mechanics (or Chromium with software rendering) be done to separate engine speed from harness differences?
