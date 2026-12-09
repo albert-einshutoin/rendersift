@@ -127,8 +127,12 @@ class Bench:
                                w, h, run, ABLATIONS[mode], probe)
 
     # ---- engines -------------------------------------------------------------------------
+    def _new_servo(self) -> ServoEngine:
+        """A fresh servo-render (start of a run, or the restart after a crash). P0.6 adds its mode args."""
+        return ServoEngine()
+
     def run_servo(self, work: list[tuple]) -> None:
-        eng = ServoEngine()
+        eng = self._new_servo()
         try:
             self._warmup_servo(eng, work[0])
             pending = {}
@@ -150,7 +154,7 @@ class Bench:
         except ServoProcessError as e:
             res = {"status": "crash", "error": str(e)}
             eng.kill()
-            eng = ServoEngine()
+            eng = self._new_servo()
         # Harness wall clock around the whole job, like Chromium's (context create -> close).
         res["t_total_ms"] = (time.perf_counter() - t0) * 1000
         self._done("servo", item, job, res, pending)
