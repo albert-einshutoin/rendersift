@@ -1,0 +1,739 @@
+{
+  "meta": {
+    "environment": {
+      "date": "2026-12-09T07:31:59+00:00",
+      "cpu": "Apple M4",
+      "cores": 10,
+      "ram_bytes": 34359738368,
+      "os": "macOS 27.0 (26A428)",
+      "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+      "python": "3.14.5",
+      "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+      "node": "v24.22.1",
+      "servo_crate": "0.8.0",
+      "servo_bin": "$P0_CACHE/target/release/servo-render",
+      "playwright": "1.65.3",
+      "chromium": "159.0.8154.6",
+      "chromium_launch": {
+        "channel": "chromium",
+        "headless": true
+      }
+    },
+    "work_dir": "$P0_CACHE/runs/p0_5-20261209-155104",
+    "phases": [
+      "ablation",
+      "det",
+      "pairs"
+    ],
+    "quick": false,
+    "runs_pairs": 5,
+    "runs_det": 10,
+    "renders_per_engine": 1680,
+    "bench_wall_s": 2455.0
+  },
+  "n_bug_cases": 40,
+  "n_clean_cases": 20,
+  "runs": 5,
+  "recall": {
+    "servo": 1.0,
+    "chromium": 1.0
+  },
+  "servo_recall_vs_chromium": 1.0,
+  "chromium_hits": 40,
+  "chromium_misses": [],
+  "servo_misses_vs_chromium": [],
+  "servo_only_hits": [],
+  "fp": {
+    "servo": 0.0,
+    "chromium": 0.0
+  },
+  "fp_cases": {
+    "servo": [],
+    "chromium": []
+  },
+  "localization": {
+    "servo": 0.95,
+    "chromium": 0.95
+  },
+  "localization_misses": {
+    "servo": [
+      "b01-promo-overflow@1280x800",
+      "b18-grid-shift@390x844"
+    ],
+    "chromium": [
+      "b01-promo-overflow@1280x800",
+      "b18-grid-shift@390x844"
+    ]
+  },
+  "unstable_hits": {
+    "servo": [],
+    "chromium": []
+  },
+  "timing": {
+    "servo": {
+      "checks": 300,
+      "check_median_ms": 1351.7,
+      "check_p90_ms": 1572.9,
+      "ttf_median_ms": 930.1,
+      "ttf_p90_ms": 1151.3,
+      "detector_median_ms": 5.0,
+      "detector_p90_ms": 8.0,
+      "diff_median_ms": 18.0
+    },
+    "chromium": {
+      "checks": 300,
+      "check_median_ms": 1008.0,
+      "check_p90_ms": 1329.1,
+      "ttf_median_ms": 997.7,
+      "ttf_p90_ms": 1318.7,
+      "detector_median_ms": 2.0,
+      "detector_p90_ms": 2.0,
+      "diff_median_ms": 14.6
+    }
+  },
+  "agreement": {
+    "new": {
+      "match": 86,
+      "servo_only": 1,
+      "chromium_only": 0
+    },
+    "after": {
+      "match": 106,
+      "servo_only": 1,
+      "chromium_only": 0
+    }
+  },
+  "per_type": [
+    {
+      "type": "horizontal-overflow",
+      "label": "horizontal overflow",
+      "kind": "bug",
+      "cases": 4,
+      "match": 16,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 3,
+      "chromium_hits": 4,
+      "chromium_loc": 3,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "overlap",
+      "label": "element overlap",
+      "kind": "bug",
+      "cases": 4,
+      "match": 8,
+      "servo_only": 1,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "offscreen",
+      "label": "off-screen element",
+      "kind": "bug",
+      "cases": 4,
+      "match": 4,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "clipped-text",
+      "label": "clipped/truncated text",
+      "kind": "bug",
+      "cases": 4,
+      "match": 14,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "nav-wrap",
+      "label": "mobile nav wrap",
+      "kind": "bug",
+      "cases": 4,
+      "match": 10,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "covered-by-fixed",
+      "label": "fixed/sticky header covers content",
+      "kind": "bug",
+      "cases": 4,
+      "match": 4,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "collapsed",
+      "label": "zero-size/collapsed",
+      "kind": "bug",
+      "cases": 4,
+      "match": 4,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "occluded",
+      "label": "z-index hiding",
+      "kind": "bug",
+      "cases": 4,
+      "match": 12,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "misaligned",
+      "label": "grid/flex misalignment",
+      "kind": "bug",
+      "cases": 4,
+      "match": 4,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 3,
+      "chromium_hits": 4,
+      "chromium_loc": 3,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "aspect-ratio",
+      "label": "image aspect ratio",
+      "kind": "bug",
+      "cases": 4,
+      "match": 10,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_hits": 4,
+      "servo_loc": 4,
+      "chromium_hits": 4,
+      "chromium_loc": 4,
+      "servo_of_chromium": "4/4"
+    },
+    {
+      "type": "color",
+      "label": "color change",
+      "kind": "clean",
+      "cases": 6,
+      "match": 0,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_fp": 0,
+      "chromium_fp": 0
+    },
+    {
+      "type": "copy",
+      "label": "copy text change",
+      "kind": "clean",
+      "cases": 4,
+      "match": 0,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_fp": 0,
+      "chromium_fp": 0
+    },
+    {
+      "type": "spacing",
+      "label": "spacing within bounds",
+      "kind": "clean",
+      "cases": 6,
+      "match": 0,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_fp": 0,
+      "chromium_fp": 0
+    },
+    {
+      "type": "list-item",
+      "label": "added item that fits",
+      "kind": "clean",
+      "cases": 4,
+      "match": 0,
+      "servo_only": 0,
+      "chromium_only": 0,
+      "servo_fp": 0,
+      "chromium_fp": 0
+    }
+  ],
+  "determinism": [
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "animations",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 2,
+      "unstable": [
+        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "css",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 2,
+      "deterministic_findings": 2,
+      "unstable": [
+        "v01-board@1280x800 (2 variants, bbox sub-tolerance)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "full",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 2,
+      "deterministic_findings": 2,
+      "unstable": [
+        "v01-board@1280x800 (3 variants, bbox sub-tolerance)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "none",
+      "cases": 2,
+      "deterministic_png": 0,
+      "within_tolerance": 0,
+      "deterministic_findings": 2,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (3 variants, bbox 88,108,1104,275)",
+        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "transitions",
+      "cases": 2,
+      "deterministic_png": 0,
+      "within_tolerance": 0,
+      "deterministic_findings": 2,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (3 variants, bbox 88,108,1104,275)",
+        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "ablation",
+      "mode": "waapi",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 2,
+      "unstable": [
+        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "det",
+      "mode": "full",
+      "cases": 48,
+      "deterministic_png": 47,
+      "within_tolerance": 48,
+      "deterministic_findings": 48,
+      "unstable": [
+        "v01-board@1280x800 (3 variants, bbox sub-tolerance)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "det",
+      "mode": "none",
+      "cases": 48,
+      "deterministic_png": 43,
+      "within_tolerance": 45,
+      "deterministic_findings": 48,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (4 variants, bbox 88,108,1104,275)",
+        "h02-iframes-animation@390x844 (4 variants, bbox 16,77,358,487)",
+        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)",
+        "v01-board@390x844 (2 variants, bbox sub-tolerance)",
+        "v02-settings@390x844 (2 variants, bbox sub-tolerance)"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "phase": "pairs",
+      "mode": "full",
+      "cases": 120,
+      "deterministic_png": 120,
+      "within_tolerance": 120,
+      "deterministic_findings": 120,
+      "unstable": []
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "animations",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 1,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 90,90,1102,294)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "css",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 1,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 90,90,1102,294)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "full",
+      "cases": 2,
+      "deterministic_png": 2,
+      "within_tolerance": 2,
+      "deterministic_findings": 2,
+      "unstable": []
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "none",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 2,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,106,1104,278)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "transitions",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 1,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,92,1104,292)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "ablation",
+      "mode": "waapi",
+      "cases": 2,
+      "deterministic_png": 1,
+      "within_tolerance": 1,
+      "deterministic_findings": 2,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,106,1104,278)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "det",
+      "mode": "full",
+      "cases": 48,
+      "deterministic_png": 48,
+      "within_tolerance": 48,
+      "deterministic_findings": 48,
+      "unstable": []
+    },
+    {
+      "engine": "servo",
+      "phase": "det",
+      "mode": "none",
+      "cases": 48,
+      "deterministic_png": 46,
+      "within_tolerance": 46,
+      "deterministic_findings": 47,
+      "unstable": [
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,103,1104,281)",
+        "h02-iframes-animation@390x844 (10 variants, bbox 16,77,358,488)"
+      ]
+    },
+    {
+      "engine": "servo",
+      "phase": "pairs",
+      "mode": "full",
+      "cases": 120,
+      "deterministic_png": 111,
+      "within_tolerance": 120,
+      "deterministic_findings": 120,
+      "unstable": [
+        "b08-button-clipped@390x844/after (2 variants, bbox sub-tolerance)",
+        "b08-button-clipped@390x844/before (4 variants, bbox sub-tolerance)",
+        "b12-header-grows@390x844/after (3 variants, bbox sub-tolerance)",
+        "b12-header-grows@390x844/before (3 variants, bbox sub-tolerance)",
+        "b18-grid-shift@1280x800/after (2 variants, bbox sub-tolerance)",
+        "b18-grid-shift@390x844/after (3 variants, bbox sub-tolerance)",
+        "b18-grid-shift@390x844/before (3 variants, bbox sub-tolerance)",
+        "c08-theme-color@390x844/after (5 variants, bbox sub-tolerance)",
+        "c08-theme-color@390x844/before (4 variants, bbox sub-tolerance)"
+      ]
+    }
+  ],
+  "ablation": [
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "animations",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "animations",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "474,300,3,117"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "css",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "css",
+      "runs": 10,
+      "distinct_png": 2,
+      "bbox": "sub-tolerance"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "full",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "full",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "sub-tolerance"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "none",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "88,108,1104,275"
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "none",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "474,300,3,117"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "transitions",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "88,108,1104,275"
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "transitions",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "474,300,3,117"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "waapi",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "waapi",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "474,300,3,117"
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "animations",
+      "runs": 10,
+      "distinct_png": 10,
+      "bbox": "90,90,1102,294"
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "animations",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "css",
+      "runs": 10,
+      "distinct_png": 10,
+      "bbox": "90,90,1102,294"
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "css",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "full",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "full",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "none",
+      "runs": 10,
+      "distinct_png": 10,
+      "bbox": "88,106,1104,278"
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "none",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "transitions",
+      "runs": 10,
+      "distinct_png": 10,
+      "bbox": "88,92,1104,292"
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "transitions",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "servo",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "waapi",
+      "runs": 10,
+      "distinct_png": 10,
+      "bbox": "88,106,1104,278"
+    },
+    {
+      "engine": "servo",
+      "case": "v01-board@1280x800",
+      "mode": "waapi",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    }
+  ],
+  "thresholds": [
+    {
+      "metric": "Servo recall (of bugs Chromium detects)",
+      "threshold": ">= 90%",
+      "actual": 1.0,
+      "met": true
+    },
+    {
+      "metric": "Servo false positives (of clean cases)",
+      "threshold": "<= 10%",
+      "actual": 0.0,
+      "met": true
+    },
+    {
+      "metric": "Servo diff localizes the bug (of bug cases)",
+      "threshold": ">= 90%",
+      "actual": 0.95,
+      "met": true
+    },
+    {
+      "metric": "Deterministic output after stabilization (both engines, P0 + P0.5 fixtures)",
+      "threshold": ">= 100%",
+      "actual": 0.9702,
+      "met": false
+    }
+  ]
+}
