@@ -39,7 +39,7 @@ make p0_6-quick    # smoke run: 4 pairs, 2 runs, parallel 1/4, output in a new d
 - **Measured:** the dropped document is gone almost immediately.
   - `signal` polls Servo's memory report until no document is listed. All 600 jobs reached 0 live documents; median wait 0.8 ms, max 2.4 ms.
   - The `diag` phase counts live documents when the next job starts. Both `fixed200` and `none` showed 0 in 120/120 jobs.
-  - Caveat: the memory report sees documents (DOM element nodes per URL). It does not see thread or GPU-context teardown. Thread counts stay flat in every mode, see RSS below.
+  - Caveat: the memory report sees documents (DOM element nodes per URL). It does not see thread or GPU-context teardown. Thread counts stay flat (38–40) in every mode except `reuse` (47 → 55), see RSS below.
 
 ## Variants
 
@@ -139,7 +139,7 @@ Denominators differ: 2 reps x 120 renders in the main run; `fixed200`, `none` an
 
 ## Crash check: many short-lived processes
 
-The long runs above start `servo-render` once per label, so they say little about crashes at start-up. One sequential run had crashed with SIGSEGV at its first job, so `python -m p0_6.crashes` starts each mode 200 times. Each start runs the warmup plus 2 pair jobs (3 jobs) and then closes the process. The modes ran back to back on 2026-12-10, after the fix for the disk filling up (below).
+The main-study runs start `servo-render` once per label (only the `default` label in "Decisions" restarts it, 6 processes over 600 jobs), so they say little about crashes at start-up. One sequential run had crashed with SIGSEGV at its first job, so `python -m p0_6.crashes` starts each mode 200 times. Each start runs the warmup plus 2 pair jobs (3 jobs) and then closes the process. The modes ran back to back on 2026-12-10, after the fix for the disk filling up (below).
 
 | `--teardown=` | starts | ok | SIGSEGV (exit -11) | other failures | crashed at |
 |---|---|---|---|---|---|
@@ -170,7 +170,7 @@ Rows: `poc/results/p0_6/crashes/crashes.csv`.
 
 Peak RSS from the 0.1 s sampler during the whole run (includes in-job spikes; Chromium = all browser processes): `fixed200` 518.9, `none` 513.2, `signal` 514.7, `deferred` 513.8, `reuse` 985.7, `fixed200_end` 514.9, Chromium **743.2** MiB. The table above reads RSS right after each job.
 
-- **Every Servo mode, the 200 ms baseline included, grows about 64 MiB per 100 jobs; Chromium grows about 6.** Both numbers matter:
+- **Every Servo mode, the 200 ms baseline included, grows about 64 MiB per 100 jobs (slope from job 50; `reuse` also jumps first, below); Chromium grows about 6.** Both numbers matter:
   - Right after job 600, Servo (`fixed200` 505.7 MiB) is above Chromium (442.6 MiB).
   - By sampled peak over the run, Chromium (743.2 MiB) is above Servo (`fixed200` 518.9 MiB), because Chromium's RSS spikes inside jobs.
   - P0's "15% of Chromium" was a cold, per-page figure and does not hold for a long-lived process.
@@ -198,7 +198,7 @@ P0's 1.64x at 8-parallel was measured on other pages and another job shape, so i
 
 - **Aligned:**
   - Same jobs, stabilizer, settle (300 ms), detector and timeouts.
-  - One warm engine per label: one `servo-render` process, or one Chromium browser with a context per job.
+  - One warm engine per label: one `servo-render` process, or one Chromium browser with a context per job. Exception: the `default` label ("Decisions") restarts `servo-render` every 100 jobs, 6 processes per 600 jobs.
   - Same machine and run; the baseline was re-run at the end (`fixed200_end`: within 8 ms of `fixed200` on every median and p90).
   - Job end is the harness wall clock on both engines.
 - **Still different:**
@@ -223,6 +223,6 @@ P0's 1.64x at 8-parallel was measured on other pages and another job shape, so i
 
 Decided: Q1 (`signal` by default) and Q2 (restart every 100 jobs), see "Decisions". Still open, and not implemented here:
 
-1. **8-parallel use.** Under x8, some renders have other findings than in sequential runs, in every Servo mode including `fixed200` (and none in Chromium). Should pre-checks run Servo in parallel at all before this is understood?
+1. **8-parallel use.** Under x8, some renders have other findings than in sequential runs: `fixed200` 1/960, `none` 7/960, `signal` 1/240, `deferred` 2/240, `reuse` 0/240, Chromium 0/960. Should pre-checks run Servo in parallel at all before this is understood?
 2. **A readiness fix** for those renders, for example waiting for fonts or a stable DOM before the settle. It would change behavior and needs its own measurement at x8.
 3. **Start-up crashes.** `signal` crashed 5 times in 200 starts (others 0 to 1 in 200; `fixed200` 2 in 200 in an earlier run), all in Servo's font service at the first job. More restarts mean more starts. Measure more starts, retry a job lost to a crash, or accept the rate?
