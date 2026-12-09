@@ -23,10 +23,11 @@ class ServoProcessError(RuntimeError):
 
 
 class ServoEngine:
-    def __init__(self):
+    def __init__(self, args: tuple[str, ...] = ()):
+        """`args` go to servo-render (P0.6: `--teardown=<mode>`, `--diag-docs`); none = P0/P0.5 behavior."""
         self.t_spawn = time.perf_counter()
         self.proc = subprocess.Popen(
-            [str(SERVO_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            [str(SERVO_BIN), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, bufsize=1,
         )
         self.ps = psutil.Process(self.proc.pid)

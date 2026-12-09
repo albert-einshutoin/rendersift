@@ -6644,6 +6644,7 @@ dependencies = [
  "serde",
  "serde_json",
  "servo",
+ "servo-base",
  "url",
 ]
 
