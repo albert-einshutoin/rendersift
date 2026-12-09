@@ -6,6 +6,7 @@ by `sync_doc`; do not hand-edit inside them.
 from __future__ import annotations
 
 import json
+import math
 import pathlib
 import re
 import statistics
@@ -31,7 +32,7 @@ def _q(xs: list[float], q: float) -> float | None:
     if not xs:
         return None
     xs = sorted(xs)
-    return round(xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))], 1)
+    return round(xs[max(0, math.ceil(q * len(xs)) - 1)], 1)  # nearest-rank: the ceil(q*n)-th smallest
 
 
 def summarize(run, cases: list[dict], agree: list[dict], det: list[dict]) -> dict:
@@ -113,6 +114,8 @@ def per_type(run, cases, agree, by, hit) -> list[dict]:
         for e in ENGINES:
             if kind == "bug":
                 row[f"{e}_hits"] = sum(k in hit[e] for k in ks)
+                row[f"{e}_element"] = sum(by[(e, k)]["hit_element"] for k in ks)
+                row[f"{e}_strict"] = sum(by[(e, k)]["hit_strict"] for k in ks)
                 row[f"{e}_loc"] = sum(by[(e, k)]["localized"] is True for k in ks)
             else:
                 row[f"{e}_fp"] = sum(by[(e, k)]["fp"] for k in ks)
@@ -129,6 +132,7 @@ def det_rates(det: list[dict]) -> list[dict]:
         g[(d["engine"], d["phase"], d["mode"])].append(d)
     return [{"engine": e, "phase": p, "mode": m, "cases": len(ds),
              "deterministic_png": sum(d["deterministic"] for d in ds),
+             "deterministic_png_and_file": sum(d["deterministic"] and d["deterministic_file"] for d in ds),
              "within_tolerance": sum(d["deterministic"] or (d["ok"] == d["runs"] and d["unstable_bbox"] == "sub-tolerance")
                                      for d in ds),
              "deterministic_findings": sum(d["ok"] == d["runs"] and d["distinct_findings"] == 1 for d in ds),
@@ -170,14 +174,14 @@ def block_headline(s: dict) -> list[str]:
     t, a = s["timing"], s["agreement"]["new"]
     return [
         f"| | Servo | Chromium |", "|---|---|---|",
-        f"| Recall (bug type on the target element, every run), {s['n_bug_cases']} bug cases | {_p(s['recall']['servo'])} | {_p(s['recall']['chromium'])} |",
+        f"| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), {s['n_bug_cases']} bug cases | {_p(s['recall']['servo'])} | {_p(s['recall']['chromium'])} |",
         f"| False positives, {s['n_clean_cases']} clean cases | {_p(s['fp']['servo'])} | {_p(s['fp']['chromium'])} |",
         f"| Localization (same-engine diff touches the bug), {s['n_bug_cases']} bug cases | {_p(s['localization']['servo'])} | {_p(s['localization']['chromium'])} |",
         f"| Warm check time (before + after + detector + diff), median / p90 | {t['servo']['check_median_ms']} / {t['servo']['check_p90_ms']} ms | {t['chromium']['check_median_ms']} / {t['chromium']['check_p90_ms']} ms |",
         f"| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | {t['servo']['ttf_median_ms']} / {t['servo']['ttf_p90_ms']} ms | {t['chromium']['ttf_median_ms']} / {t['chromium']['ttf_p90_ms']} ms |",
         f"| Detector run time in the page (pair renders), median / p90 | {t['servo']['detector_median_ms']} / {t['servo']['detector_p90_ms']} ms | {t['chromium']['detector_median_ms']} / {t['chromium']['detector_p90_ms']} ms |",
         "",
-        f"Finding-by-finding agreement on the new findings (run 0, all 60 cases): {a['match']} match, "
+        f"Finding-by-finding agreement on the new findings (run 0, all {s['n_bug_cases'] + s['n_clean_cases']} cases): {a['match']} match, "
         f"{a['servo_only']} Servo-only, {a['chromium_only']} Chromium-only. "
         f"On every `after` finding (including pre-existing ones): {s['agreement']['after']['match']} match, "
         f"{s['agreement']['after']['servo_only']} Servo-only, {s['agreement']['after']['chromium_only']} Chromium-only.",
@@ -211,15 +215,30 @@ def block_per_type(s: dict) -> list[str]:
     return out
 
 
+def block_match(s: dict) -> list[str]:
+    out = ["| Type | Cases | Lenient (headline rule) Servo / Chromium | Element or its ancestor Servo / Chromium "
+           "| Element itself (strict) Servo / Chromium |", "|---|---|---|---|---|"]
+    rows = [r for r in s["per_type"] if r["kind"] == "bug"]
+    tot = {k: sum(r[k] for r in rows) for k in ("servo_hits", "chromium_hits", "servo_element", "chromium_element",
+                                                "servo_strict", "chromium_strict", "cases")}
+    for r in rows + [{**tot, "label": "**all bug types**"}]:
+        n = r["cases"]
+        out.append(f"| {r['label']} | {n} | {r['servo_hits']}/{n} / {r['chromium_hits']}/{n} | "
+                   f"{r['servo_element']}/{n} / {r['chromium_element']}/{n} | {r['servo_strict']}/{n} / {r['chromium_strict']}/{n} |")
+    return out
+
+
 def block_determinism(s: dict) -> list[str]:
-    out = ["| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |",
-           "|---|---|---|---|---|---|---|"]
-    names = {"det": "P0 pages (24 x 2 viewports)", "pairs": "P0.5 pairs (60 x before/after)"}
+    out = ["| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | PNG file bytes identical too (P0 rule) | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |",
+           "|---|---|---|---|---|---|---|---|"]
+    names = {"det": "P0 pages, re-measured in P0.5 ({n} page x viewport)",
+             "pairs": "P0.5 pairs ({n} renders: case x before/after)"}
     for d in s["determinism"]:
         if d["phase"] == "ablation":
             continue
-        out.append(f"| {d['engine']} | {names[d['phase']]} | {d['mode']} | {d['cases']} | "
+        out.append(f"| {d['engine']} | {names[d['phase']].format(n=d['cases'])} | {d['mode']} | {d['cases']} | "
                    f"{d['deterministic_png']}/{d['cases']} ({_p(_pct(d['deterministic_png'], d['cases']))}) | "
+                   f"{d['deterministic_png_and_file']}/{d['cases']} | "
                    f"{d['within_tolerance']}/{d['cases']} | "
                    f"{d['deterministic_findings']}/{d['cases']} |")
     unstable = [f"{d['engine']} {d['phase']}/{d['mode']}: {u}" for d in s["determinism"]
@@ -246,7 +265,7 @@ def block_failures(s: dict) -> list[str]:
     return [f"- **{a['why']}**, `{a['case']}`: ![{a['case']}]({a['path']})" for a in assets]
 
 
-BLOCKS = {"thresholds": block_thresholds, "headline": block_headline, "per_type": block_per_type,
+BLOCKS = {"thresholds": block_thresholds, "headline": block_headline, "per_type": block_per_type, "match": block_match,
           "determinism": block_determinism, "ablation": block_ablation, "failures": block_failures}
 
 

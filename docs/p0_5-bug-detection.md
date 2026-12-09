@@ -92,12 +92,12 @@ One JavaScript expression walks the DOM using `getBoundingClientRect`, `getCompu
 ### Rules (fixed before the full run)
 
 - **New finding:** an `after` finding whose `(type, selector)` is absent from `before`, for the same engine and the same run.
-- **Hit:** a new finding whose type equals the pair's bug type and whose element (or related element) carries the target id. A case counts as detected only if it hits in **every** run.
+- **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. Because several targets are containers (`#tabs`, `#menu`, `#team`, `#dialog`, `#hero`), a strict `selector == #target` rule cannot match them by construction; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
 - **Recall:** detected bug cases / 40. **Servo recall** in the threshold table is measured against the cases Chromium detects.
 - **False positive:** a clean case with ≥ 1 new finding in **any** run.
 - **Agreement:** set comparison of `(type, selector)` keys between engines, on run 0. Reported both for new findings and for all `after` findings.
 - **Localization:** the same-engine before/after pixel diff (P0 rule: any channel moves > 25) touches the target's rect, before or after, clipped to the viewport (run 0).
-- **Time per check:** harness wall clock of the before render + the after render (each includes load, ready wait, stabilizer, 300 ms settle, screenshot and detector), plus the diff. Warm, with one warm-up render per engine discarded. Servo and Chromium never run at the same time.
+- **Time per check:** (reported as "warm check") harness wall clock of the before render + the after render (each includes load, ready wait, stabilizer, 300 ms settle, screenshot and detector), plus the diff. Warm, with one warm-up render per engine discarded. Servo and Chromium never run at the same time.
 
 ### Where the detector setup differs between engines
 
@@ -129,16 +129,22 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 8. **Timing columns:**
    - `t_total_ms` is the harness wall clock on both engines.
      - Chromium: includes context create and close.
-     - Servo: includes the stdio job round trip, a per-job webview, a `page_errors` evaluation after the probe, and a **fixed 200 ms teardown spin** that `servo-render` (unchanged from P0) runs after every job, so Servo can tear the pipeline down.
+     - Servo: includes the stdio job round trip, a per-job webview, a `page_errors` evaluation after the probe, and a **fixed 200 ms teardown spin** that `servo-render` runs after every job (the teardown is unchanged from P0; the binary gained the P0.5 job options listed in the PR), so Servo can tear the pipeline down.
    - So "warm check time" (sum of `t_total_ms` plus the diff) charges Servo about 400 ms per check that Chromium does not pay. "Time to findings" stops at the detector output on both engines and leaves out the post-capture teardown.
      - Servo: `t_settled_ms + t_probe_ms`.
      - Chromium: `t_probe_ms`, which is cumulative.
-   - Both figures are reported. Medians and p90 are nearest-rank.
+   - Both figures are reported. Medians and p90 are nearest-rank: the ⌈q·n⌉-th smallest value.
+   - Time to findings is a composite: it adds the harness-side `t_diff_ms` to the two render figures.
    - `t_probe_ms` is measured differently:
      - Servo: the detector evaluation alone.
      - Chromium: time since the job start.
 
      Use `detector_ms`, the time measured inside the page, to compare detector cost.
+9. **Timing setup asymmetries** (none of them is corrected for):
+   - Rendering backend: Servo runs with software rendering; Chromium runs headless with its own default compositor. The timing compares these two setups, not the same rendering backend.
+   - Settle: Servo spins its event loop for the 300 ms settle; Chromium awaits `asyncio.sleep` while the browser runs on its own.
+   - Clocks: Servo's `t_load_ms`/`t_settled_ms`/`t_probe_ms` start inside the `servo-render` process, so they exclude the stdio round trip; Chromium's are measured from Python around Playwright calls.
+   - Deadlines: Servo shares one deadline across load and the ready marker, then starts a new one for the screenshot. Chromium uses a per-call timeout for `goto` and the screenshot and a start-based deadline for the marker. This only matters when a page is slow; no render timed out.
 
 ## Results
 
@@ -158,11 +164,11 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 <!-- p0_5:headline -->
 | | Servo | Chromium |
 |---|---|---|
-| Recall (bug type on the target element, every run), 40 bug cases | 100% | 100% |
+| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), 40 bug cases | 100% | 100% |
 | False positives, 20 clean cases | 0% | 0% |
 | Localization (same-engine diff touches the bug), 40 bug cases | 95.0% | 95.0% |
-| Warm check time (before + after + detector + diff), median / p90 | 1351.7 / 1572.9 ms | 1008.0 / 1329.1 ms |
-| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | 930.1 / 1151.3 ms | 997.7 / 1318.7 ms |
+| Warm check time (before + after + detector + diff), median / p90 | 1351.2 / 1572.9 ms | 1007.8 / 1329.1 ms |
+| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | 929.9 / 1151.3 ms | 997.6 / 1318.7 ms |
 | Detector run time in the page (pair renders), median / p90 | 5.0 / 8.0 ms | 2.0 / 2.0 ms |
 
 Finding-by-finding agreement on the new findings (run 0, all 60 cases): 86 match, 1 Servo-only, 0 Chromium-only. On every `after` finding (including pre-existing ones): 106 match, 1 Servo-only, 0 Chromium-only.
@@ -198,11 +204,31 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 | added item that fits (clean) | 4 |  |  |  | 0/4 | 0/4 | 0 / 0 / 0 |  |  |
 <!-- /p0_5:per_type -->
 
+### How closely the hit lands on the declared target
+
+The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run. Several targets are containers rather than leaves: `#tabs`, `#menu`, `#team`, `#dialog`, `#hero`. For those, the finding lands on a child, so strict matching cannot succeed by construction.
+
+<!-- p0_5:match -->
+| Type | Cases | Lenient (headline rule) Servo / Chromium | Element or its ancestor Servo / Chromium | Element itself (strict) Servo / Chromium |
+|---|---|---|---|---|
+| horizontal overflow | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| element overlap | 4 | 4/4 / 4/4 | 0/4 / 0/4 | 0/4 / 0/4 |
+| off-screen element | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| clipped/truncated text | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| mobile nav wrap | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 2/4 / 2/4 |
+| fixed/sticky header covers content | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| zero-size/collapsed | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| z-index hiding | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 0/4 / 0/4 |
+| grid/flex misalignment | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| image aspect ratio | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 2/4 / 2/4 |
+| **all bug types** | 40 | 40/40 / 40/40 | 36/40 / 36/40 | 28/40 / 28/40 |
+<!-- /p0_5:match -->
+
 ## Determinism
 
 ### Cause
 
-P0 measured 46/48 (Servo) and 43/48 (Chromium) pixel-identical pages without a stabilizer. The `none` rows below repeat that.
+P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). The `none` rows below are P0.5's own unstabilized re-measure of the same pages: Servo 46/48, Chromium **43/48**. The extra Chromium case is `v02-settings@390x844`: 1 image in P0, 2 images in the re-measure, and the 2 images are within the P0 diff tolerance.
 
 - **The main cause is h02's infinite CSS animations.** The page has a spinner (0.8 s loop) and a marquee (12 s loop). The changing pixels fall inside those two boxes (bbox `88,103,1104,281` at 1280). Both engines capture whatever frame is current at screenshot time.
 - **Chromium:** turning CSS animations off is enough (`animations` = 1 distinct image in the ablation).
@@ -220,17 +246,17 @@ P0 measured 46/48 (Servo) and 43/48 (Chromium) pixel-identical pages without a s
 
 ### Rates before and after stabilization
 
-P0 rule: identical decoded pixels over every run (10 runs for the P0 pages, 5 for the P0.5 pairs). `none` means no stabilizer, which is how P0 ran.
+P0's rule needed both one decoded-pixel hash **and** one PNG file hash over every run. P0.5's headline column ("Pixel-identical") uses the decoded-pixel hash only. The "PNG file bytes identical too" column applies P0's full rule; it gives the same count in every row. Runs: 10 for the P0 pages, 5 for the P0.5 pairs. `none` means no stabilizer, which is how P0 ran.
 
 <!-- p0_5:determinism -->
-| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |
-|---|---|---|---|---|---|---|
-| chromium | P0 pages (24 x 2 viewports) | full | 48 | 47/48 (97.9%) | 48/48 | 48/48 |
-| chromium | P0 pages (24 x 2 viewports) | none | 48 | 43/48 (89.6%) | 45/48 | 48/48 |
-| chromium | P0.5 pairs (60 x before/after) | full | 120 | 120/120 (100%) | 120/120 | 120/120 |
-| servo | P0 pages (24 x 2 viewports) | full | 48 | 48/48 (100%) | 48/48 | 48/48 |
-| servo | P0 pages (24 x 2 viewports) | none | 48 | 46/48 (95.8%) | 46/48 | 47/48 |
-| servo | P0.5 pairs (60 x before/after) | full | 120 | 111/120 (92.5%) | 120/120 | 120/120 |
+| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | PNG file bytes identical too (P0 rule) | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |
+|---|---|---|---|---|---|---|---|
+| chromium | P0 pages, re-measured in P0.5 (48 page x viewport) | full | 48 | 47/48 (97.9%) | 47/48 | 48/48 | 48/48 |
+| chromium | P0 pages, re-measured in P0.5 (48 page x viewport) | none | 48 | 43/48 (89.6%) | 43/48 | 45/48 | 48/48 |
+| chromium | P0.5 pairs (120 renders: case x before/after) | full | 120 | 120/120 (100%) | 120/120 | 120/120 | 120/120 |
+| servo | P0 pages, re-measured in P0.5 (48 page x viewport) | full | 48 | 48/48 (100%) | 48/48 | 48/48 | 48/48 |
+| servo | P0 pages, re-measured in P0.5 (48 page x viewport) | none | 48 | 46/48 (95.8%) | 46/48 | 46/48 | 47/48 |
+| servo | P0.5 pairs (120 renders: case x before/after) | full | 120 | 111/120 (92.5%) | 111/120 | 120/120 | 120/120 |
 
 Unstable cases (distinct images over the runs, bounding box x,y,w,h of the changing pixels):
 
@@ -285,7 +311,7 @@ Each image is a 2x2 grid:
 All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one engine at a time.
 - A "check" is the before render plus the after render plus the detector and the diff.
 - Each render includes a fixed 300 ms settle, so 600 ms of every check is that wait.
-- "Time to findings" leaves out the post-capture teardown. Servo's harness spends a fixed 200 ms per render on it (see Method, engine differences item 8).
+- "Time to findings" leaves out the post-capture teardown. Servo's harness spends a fixed 200 ms per render on it (see Method, engine differences items 8 and 9; the timing compares these two setups, not the same rendering backend).
 
 | | Servo pre-check | Chromium |
 |---|---|---|
@@ -293,7 +319,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 | False positives (20 clean cases) | 0/20 | 0/20 |
 | New findings: match / one engine only | 86 / 1 / 0 | — |
 | Localization | 38/40 | 38/40 |
-| Warm check, median / p90 (incl. teardown) | 1352 / 1573 ms | 1008 / 1329 ms |
+| Warm check, median / p90 (incl. teardown) | 1351 / 1573 ms | 1008 / 1329 ms |
 | Warm time to findings, median / p90 | 930 / 1151 ms | 998 / 1319 ms |
 | Deterministic within tolerance, `full` | 168/168 | 168/168 |
 
@@ -301,7 +327,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
    - On these fixtures Servo found every bug Chromium found, with no false positives.
    - **Speed:**
      - Measured to the detector output, Servo is about 7% faster at the median (−68 ms) and about 13% faster at p90 (−167 ms).
-     - Measured to the end of the harness job, Servo is about 34% slower (+344 ms). That gap is the fixed 200 ms per-render teardown in `servo-render`.
+     - Measured to the end of the harness job, Servo is about 34% slower (+343 ms). That gap is the fixed 200 ms per-render teardown in `servo-render`.
      - A production pre-check would have to remove or overlap that teardown to get the faster figure. This run does not show that it can be removed safely.
      - With 600 ms of every check spent on the fixed settle, the warm speed difference is small either way.
    - **Cost of the two-engine setup:** the `restyle` workaround for Servo, and the single disagreement. On b04@1280, Servo reports an extra `occluded` finding on `#hero > p`. Servo's 5-point sample finds 3 of 5 points covered by `#features > h2`. Chromium does not report the finding, so its count is at most 2 of 5; the detector records counts only above 50%. Text metrics differ: the `h2` box is 28 px tall on Servo and 26 px on Chromium. The point that flips was not isolated. The `overlap` hit itself agrees.
@@ -322,3 +348,14 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 - **Full-page (below-the-fold) screenshots:** both engines capture only the viewport. Localization therefore cannot see a bug outside the first screen. This is visible in the localization misses.
 - **Parallel checks and memory:** these are measured in P0 and not repeated here.
 - **Cold start:** every check is warm, which matches the agent-loop use.
+- **The clean pairs are not a controlled near-miss set.** Three of the ten are paint-only (c01 button color, c06 card shadow, c08 theme color) and cannot trip a geometry check. The others move geometry (c02 and c09 copy length, c03 card spacing, c04 list item, c05 nav weight, c07 added row, c10 grid gap), but none was built to sit just under a detector threshold. So 0/20 false positives says little about false positives on changes close to a bug.
+- **The bugs are deliberately clear.** Each `after` breaks layout well past the detector thresholds (2 px misalignment, 5% aspect ratio). That likely helps recall on both engines; 40/40 is not an estimate of recall on subtle regressions.
+
+## Open questions for the owner
+
+1. **Which determinism counts:** exact pixels (Servo 159/168 and Chromium 167/168 with `full`, so the 100% threshold is not met) or within the P0 diff tolerance (168/168 on both, met)? Detector output is identical in every case either way.
+2. **The 200 ms teardown:** should `servo-render`'s fixed teardown be removed or overlapped, and the timing re-measured, before the speed comparison is used in the decision? This run does not show it can be removed safely.
+3. **Recall definition:** recall uses the lenient match rule (40/40 on both). Strict `#target` matching gives 28/40 on both, partly because several targets are containers. Is the lenient rule acceptable, or should targets be redefined to leaf elements?
+4. **Near-miss clean set:** is a clean set built just under the detector thresholds needed before the false-positive number is relied on?
+5. **Localization below the fold:** should full-page screenshots be added so the diff can see b01@1280 and b18@390-style bugs?
+6. **Timing setup:** should a run with matched settle mechanics (or Chromium with software rendering) be done to separate engine speed from harness differences?

@@ -10,6 +10,10 @@ Rules (fixed before the run; see docs/p0_5-bug-detection.md "Method"):
   hit          a new finding with type == the pair's bug type whose element or related element
                carries the pair's target id (`ids` / `related_ids` = ancestor id chain)
   case hit     hit in EVERY run (a pre-check that fires only sometimes is not counted)
+  match level  how close the hit lands (reported, the lenient rule above is the headline):
+                 strict   the finding's own element IS the target (#target)
+                 element  the target is the finding's element or one of its ancestors (`ids`)
+                 lenient  ... or the related element / its ancestors (`related_ids`) - the hit rule
   false pos.   clean case with >= 1 new finding in ANY run
   localized    same-engine before/after diff mask (|Δ|>25, the P0 rule) touches the target's
                rect before or after (clipped to the viewport), in run 0
@@ -25,7 +29,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from p0.metrics import load_rgb
+from p0.metrics import file_sha, load_rgb
 
 from . import CACHE, DOC, PAIRS_FILE, RESULTS
 from .bench import diff_mask
@@ -55,6 +59,15 @@ def new_findings(before: list[dict], after: list[dict]) -> list[dict]:
 
 def is_hit(f: dict, pair: dict) -> bool:
     return f["type"] == pair["type"] and pair["target"] in set(f.get("ids", [])) | set(f.get("related_ids", []))
+
+
+def match_level(f: dict, pair: dict) -> int:
+    """0 = no hit, 1 = lenient (via the related element), 2 = element or ancestor, 3 = the element itself."""
+    if not is_hit(f, pair):
+        return 0
+    if f["selector"] == f"#{pair['target']}":
+        return 3
+    return 2 if pair["target"] in set(f.get("ids", [])) else 1
 
 
 def touches(mask: np.ndarray, rect: dict | None) -> bool:
@@ -106,15 +119,17 @@ def case_rows(run: Run) -> tuple[list[dict], list[dict]]:
     rows, frows = [], []
     for case, pair, vp in run.pair_cases():
         for eng in ENGINES:
-            hits, n_new, new_types, ok_runs = [], [], set(), 0
+            hits, levels, n_new, new_types, ok_runs = [], [], [], set(), 0
             for r in run.runs():
                 b, a = run.detector(eng, case, "before", r), run.detector(eng, case, "after", r)
                 if b is None or a is None:
                     hits.append(False)
+                    levels.append(0)
                     continue
                 ok_runs += 1
                 new = new_findings(b["findings"], a["findings"])
                 hits.append(any(is_hit(f, pair) for f in new))
+                levels.append(max((match_level(f, pair) for f in new), default=0))
                 n_new.append(len(new))
                 new_types |= {f["type"] for f in new}
                 frows += [{"engine": eng, "case": case, "pair": pair["id"], "kind": pair["kind"], "run": r,
@@ -127,6 +142,8 @@ def case_rows(run: Run) -> tuple[list[dict], list[dict]]:
                 "engine": eng, "case": case, "pair": pair["id"], "kind": pair["kind"], "type": pair["type"],
                 "framework": pair["framework"], "viewport": vp, "runs_ok": ok_runs, "runs": len(run.runs()),
                 "hit_runs": sum(hits), "hit": ok_runs == len(run.runs()) and all(hits),
+                "hit_element": ok_runs == len(run.runs()) and min(levels, default=0) >= 2,
+                "hit_strict": ok_runs == len(run.runs()) and min(levels, default=0) >= 3,
                 "new_findings_max": max(n_new, default=""), "new_types": " ".join(sorted(new_types)),
                 "fp": pair["kind"] == "clean" and any(n_new), "localized": "" if loc is None else loc[0],
                 "diff_px": "" if loc is None else loc[1],
@@ -163,15 +180,18 @@ def agreement(run: Run) -> list[dict]:
 
 
 def determinism(run: Run) -> list[dict]:
-    """Per engine x phase x mode x case: distinct pixel hashes and detector-output hashes over the runs."""
+    """Per engine x phase x mode x case: distinct decoded-pixel hashes, PNG file hashes (P0 required both)
+    and detector-output hashes over the runs."""
     groups = defaultdict(list)
     for r in run.renders:
         groups[(r["engine"], r["phase"], r["mode"], r["case"])].append(r)
     rows = []
     for (eng, phase, mode, case), rs in sorted(groups.items()):
         ok = [r for r in rs if r["status"] == "ok"]
+        files = {file_sha(run.work / r["png"]) for r in ok}
         rows.append({"engine": eng, "phase": phase, "mode": mode, "case": case, "runs": len(rs), "ok": len(ok),
-                     "distinct_png": len({r["png_sha"] for r in ok}),
+                     "distinct_png": len({r["png_sha"] for r in ok}), "distinct_file": len(files),
+                     "deterministic_file": len(ok) == len(rs) and len(files) == 1,
                      "distinct_findings": len({r["findings_sha"] for r in ok}),
                      "deterministic": len(ok) == len(rs) and len({r["png_sha"] for r in ok}) == 1,
                      "unstable_bbox": unstable_bbox(run, ok)})

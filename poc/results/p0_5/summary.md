@@ -15,11 +15,11 @@ Runs per case: 5. Environment: see run_meta.json.
 
 | | Servo | Chromium |
 |---|---|---|
-| Recall (bug type on the target element, every run), 40 bug cases | 100% | 100% |
+| Recall (bug type on the target or its ancestor/related element, every run; strict in the match table), 40 bug cases | 100% | 100% |
 | False positives, 20 clean cases | 0% | 0% |
 | Localization (same-engine diff touches the bug), 40 bug cases | 95.0% | 95.0% |
-| Warm check time (before + after + detector + diff), median / p90 | 1351.7 / 1572.9 ms | 1008.0 / 1329.1 ms |
-| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | 930.1 / 1151.3 ms | 997.7 / 1318.7 ms |
+| Warm check time (before + after + detector + diff), median / p90 | 1351.2 / 1572.9 ms | 1007.8 / 1329.1 ms |
+| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | 929.9 / 1151.3 ms | 997.6 / 1318.7 ms |
 | Detector run time in the page (pair renders), median / p90 | 5.0 / 8.0 ms | 2.0 / 2.0 ms |
 
 Finding-by-finding agreement on the new findings (run 0, all 60 cases): 86 match, 1 Servo-only, 0 Chromium-only. On every `after` finding (including pre-existing ones): 106 match, 1 Servo-only, 0 Chromium-only.
@@ -50,16 +50,32 @@ Finding-by-finding agreement on the new findings (run 0, all 60 cases): 86 match
 | spacing within bounds (clean) | 6 |  |  |  | 0/6 | 0/6 | 0 / 0 / 0 |  |  |
 | added item that fits (clean) | 4 |  |  |  | 0/4 | 0/4 | 0 / 0 / 0 |  |  |
 
+## match
+
+| Type | Cases | Lenient (headline rule) Servo / Chromium | Element or its ancestor Servo / Chromium | Element itself (strict) Servo / Chromium |
+|---|---|---|---|---|
+| horizontal overflow | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| element overlap | 4 | 4/4 / 4/4 | 0/4 / 0/4 | 0/4 / 0/4 |
+| off-screen element | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| clipped/truncated text | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| mobile nav wrap | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 2/4 / 2/4 |
+| fixed/sticky header covers content | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| zero-size/collapsed | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| z-index hiding | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 0/4 / 0/4 |
+| grid/flex misalignment | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 4/4 / 4/4 |
+| image aspect ratio | 4 | 4/4 / 4/4 | 4/4 / 4/4 | 2/4 / 2/4 |
+| **all bug types** | 40 | 40/40 / 40/40 | 36/40 / 36/40 | 28/40 / 28/40 |
+
 ## determinism
 
-| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |
-|---|---|---|---|---|---|---|
-| chromium | P0 pages (24 x 2 viewports) | full | 48 | 47/48 (97.9%) | 48/48 | 48/48 |
-| chromium | P0 pages (24 x 2 viewports) | none | 48 | 43/48 (89.6%) | 45/48 | 48/48 |
-| chromium | P0.5 pairs (60 x before/after) | full | 120 | 120/120 (100%) | 120/120 | 120/120 |
-| servo | P0 pages (24 x 2 viewports) | full | 48 | 48/48 (100%) | 48/48 | 48/48 |
-| servo | P0 pages (24 x 2 viewports) | none | 48 | 46/48 (95.8%) | 46/48 | 47/48 |
-| servo | P0.5 pairs (60 x before/after) | full | 120 | 111/120 (92.5%) | 120/120 | 120/120 |
+| Engine | Fixture set | Stabilization | Cases | Pixel-identical over all runs | PNG file bytes identical too (P0 rule) | Identical within the P0 diff tolerance (no channel moves > 25) | Detector output identical |
+|---|---|---|---|---|---|---|---|
+| chromium | P0 pages, re-measured in P0.5 (48 page x viewport) | full | 48 | 47/48 (97.9%) | 47/48 | 48/48 | 48/48 |
+| chromium | P0 pages, re-measured in P0.5 (48 page x viewport) | none | 48 | 43/48 (89.6%) | 43/48 | 45/48 | 48/48 |
+| chromium | P0.5 pairs (120 renders: case x before/after) | full | 120 | 120/120 (100%) | 120/120 | 120/120 | 120/120 |
+| servo | P0 pages, re-measured in P0.5 (48 page x viewport) | full | 48 | 48/48 (100%) | 48/48 | 48/48 | 48/48 |
+| servo | P0 pages, re-measured in P0.5 (48 page x viewport) | none | 48 | 46/48 (95.8%) | 46/48 | 46/48 | 47/48 |
+| servo | P0.5 pairs (120 renders: case x before/after) | full | 120 | 111/120 (92.5%) | 111/120 | 120/120 | 120/120 |
 
 Unstable cases (distinct images over the runs, bounding box x,y,w,h of the changing pixels):
 
