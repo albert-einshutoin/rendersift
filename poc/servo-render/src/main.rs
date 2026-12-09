@@ -21,9 +21,10 @@
 //! - `probe_js` is evaluated after the settled capture; it must return a string, which is
 //!   passed back as `probe_result` (the layout detector returns JSON text).
 //!
-//! P0.6 (teardown study): `--teardown=<mode>` picks what happens after each job. The default,
-//! `fixed200`, is the P0/P0.5 behavior, so P0/P0.5 reproductions are unchanged.
-//! - `fixed200`: drop the WebView, then spin the event loop for a fixed 200 ms.
+//! P0.6 (teardown study): `--teardown=<mode>` picks what happens after each job. The default is
+//! `signal` (user decision after P0.6); the P0/P0.5 harnesses pass `--teardown=fixed200`, so their
+//! reproductions are unchanged.
+//! - `fixed200`: drop the WebView, then spin the event loop for a fixed 200 ms (P0/P0.5 behavior).
 //! - `none`: drop the WebView and return at once (teardown runs during the next job).
 //! - `signal`: drop the WebView, then spin until Servo's memory report lists no live document
 //!   (bounded by `SIGNAL_TIMEOUT`); see `live_documents`.
@@ -86,7 +87,7 @@ struct Args {
 
 fn parse_args() -> Result<Args, String> {
     let mut args = Args {
-        teardown: Teardown::Fixed200,
+        teardown: Teardown::Signal,
         diag_docs: false,
     };
     for arg in std::env::args().skip(1) {

@@ -187,9 +187,42 @@ def rss_row(label: str, jobs: list[dict], peak: int) -> dict:
     return row
 
 
+RSS_CURVE_EVERY = 25
+
+
+def recycling(label: str, jobs: list[dict]) -> tuple[dict, list[dict]]:
+    """Process recycling in a sequential run: restart cost, and the RSS curve with its sawtooth.
+
+    The curve keeps every RSS_CURVE_EVERY-th job plus the last job on each process and the first job on the
+    next, so each tooth's top and bottom are in it. Per process ("segment"): jobs and the highest RSS.
+    """
+    rec = [j for j in jobs if j.get("recycled") == "1"]
+    restart = [float(j["restart_ms"]) for j in rec if j["restart_ms"]]
+    t_rec = [float(j["t_total_ms"]) for j in rec if j["t_total_ms"]]
+    t_other = [float(j["t_total_ms"]) for j in jobs if j.get("recycled") != "1" and j["t_total_ms"]]
+    segs = defaultdict(list)
+    for j in jobs:
+        if j["rss_bytes"] and int(j["rss_bytes"]) > 0:
+            segs[j.get("engine_starts") or "1"].append((int(j["job_index"]), int(j["rss_bytes"])))
+    seg_rows = [{"segment": k, "first_job": v[0][0], "last_job": v[-1][0], "jobs": len(v),
+                 "rss_first_mib": round(v[0][1] / MIB, 1), "rss_max_mib": round(max(r for _, r in v) / MIB, 1),
+                 "rss_last_mib": round(v[-1][1] / MIB, 1)} for k, v in sorted(segs.items(), key=lambda kv: int(kv[0]))]
+    edges = {r["first_job"] for r in seg_rows} | {r["last_job"] for r in seg_rows}
+    curve = [{"label": label, "job_index": j["job_index"], "process": j.get("engine_starts") or "1",
+              "recycled": j.get("recycled", ""), "rss_mib": round(int(j["rss_bytes"]) / MIB, 1)}
+             for j in jobs if j["rss_bytes"] and int(j["rss_bytes"]) > 0
+             and (int(j["job_index"]) % RSS_CURVE_EVERY == 0 or int(j["job_index"]) in edges)]
+    row = {"label": label, "recycles": len(rec), "processes": len(seg_rows),
+           "restart_median_ms": _q(restart, 0.5), "restart_max_ms": _q(restart, 1.0),
+           "recycle_job_median_ms": _q(t_rec, 0.5), "recycle_job_max_ms": _q(t_rec, 1.0),
+           "other_job_median_ms": _q(t_other, 0.5), "segments": seg_rows}
+    return row, curve
+
+
 # ---- throughput ----------------------------------------------------------------------------------
 def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]],
-               seq_dir: pathlib.Path | None = None) -> tuple[list[dict], dict]:
+               seq_dir: pathlib.Path | None = None, seq_elems: dict | None = None,
+               source: str = "main") -> tuple[list[dict], dict, list[dict]]:
     """Renders/min per label x parallel (median over reps), and whether parallel renders find the same.
 
     Under 4-8 parallel engines the same findings can land a few px off (rect), on the 200 ms baseline
@@ -198,7 +231,7 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
     """
     path = out / "throughput.csv"
     if not path.exists():
-        return [], {}
+        return [], {}, []
     groups = defaultdict(list)
     for r in read_csv(path):
         groups[(r["label"], r["engine"], int(r["parallel"]))].append(r)
@@ -218,7 +251,9 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
         path = (seq_dir or out) / "runs" / label / "renders.csv"
         for r in read_csv(path) if path.exists() else []:
             seq_full[(label, r["case"])].add(r["findings_sha"])
-    check = defaultdict(lambda: {"checked": 0, "not_ok": 0, "keys_differ": 0, "output_differs": 0, "examples": []})
+    check = defaultdict(lambda: {"checked": 0, "not_ok": 0, "keys_differ": 0, "missed": 0, "extra": 0,
+                                 "output_differs": 0, "examples": []})
+    diffs = []
     for r in read_csv(out / "tput_renders.csv"):
         c = check[(r["label"], int(r["parallel"]))]
         c["checked"] += 1
@@ -226,10 +261,22 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
             c["not_ok"] += 1
             c["examples"].append(f"rep{r['rep']} {r['case']} {r['status']}")
             continue
-        keys = frozenset(keyset(json.loads((work / r["png"]).with_suffix(".json").read_text())["findings"]))
-        if keys not in seq_keys.get(r["label"], {}).get(r["case"], {keys}):
+        det = json.loads((work / r["png"]).with_suffix(".json").read_text())
+        keys = frozenset(keyset(det["findings"]))
+        seq = seq_keys.get(r["label"], {}).get(r["case"], {keys})
+        if keys not in seq:
+            # Missed = a (type, selector) every sequential run found; extra = one no sequential run found.
+            missed, extra = frozenset.intersection(*seq) - keys, keys - frozenset.union(*seq)
             c["keys_differ"] += 1
+            c["missed"] += bool(missed)
+            c["extra"] += bool(extra)
             c["examples"].append(f"rep{r['rep']} {r['case']} keys")
+            diffs.append({"source": source, "label": r["label"], "rep": r["rep"], "parallel": r["parallel"],
+                          "case": r["case"], "n_missed": len(missed), "n_extra": len(extra),
+                          "missed": " | ".join(sorted(f"{t}:{sel}" for t, sel in missed)),
+                          "extra": " | ".join(sorted(f"{t}:{sel}" for t, sel in extra)),
+                          "elements": det["meta"].get("elements"),
+                          "seq_elements": " ".join(map(str, sorted((seq_elems or {}).get(r["label"], {}).get(r["case"], ()))))})
         if r["findings_sha"] not in seq_full.get((r["label"], r["case"]), {r["findings_sha"]}):
             c["output_differs"] += 1
     for r in rows:
@@ -240,7 +287,7 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
     for (label, n), c in check.items():
         if c["not_ok"] or c["keys_differ"]:
             bad.setdefault(label, []).extend(f"x{n} {e}" for e in c["examples"])
-    return rows, bad
+    return rows, bad, diffs
 
 
 def diag(out: pathlib.Path) -> dict:
@@ -262,7 +309,7 @@ def analyze_label(out, meta, label, p05, base) -> dict:
     if base and label != BASELINE and eng == "servo":
         refs[BASELINE] = (base["run"].work, pair_renders(base["run"], "servo"))
     det = determinism(label, run, eng, refs)
-    cdiff = case_diff(label, cases, p05["cases"], "p0_5", eng)
+    cdiff = case_diff(label, cases, p0_5_cases(p05, run.runs(), meta), "p0_5", eng)
     fdiff = finding_diff(label, frows, p05["findings"], "p0_5", eng, cases, run.runs())
     if base and label != BASELINE and eng == "servo":
         cdiff += case_diff(label, cases, base["cases"], BASELINE, eng)
@@ -270,6 +317,7 @@ def analyze_label(out, meta, label, p05, base) -> dict:
     renders = [r for r in run.renders if r["engine"] == eng]
     s = {"label": label, "engine": eng, "renders": len(renders),
          "not_ok": sum(r["status"] != "ok" for r in renders),
+         "crashes": sum(j["status"] == "crash" for j in jobs),
          **verdicts(cases, eng),
          "case_diffs_vs_p0_5": sum(d["vs"] == "p0_5" for d in cdiff),
          "finding_diffs_vs_p0_5": sum(d["count"] for d in fdiff if d["vs"] == "p0_5"),
@@ -286,7 +334,8 @@ def analyze_label(out, meta, label, p05, base) -> dict:
         if f"drift_{BASELINE}" in (det[0] if det else {}) else None)
     return {"summary": s, "cases": cases, "frows": frows, "run": run, "det": det, "cdiff": cdiff, "fdiff": fdiff,
             "rss": rss_row(label, jobs, meta["labels"].get(label, {}).get("peak_rss_bytes", 0)),
-            "seq_keys": seq_keys(run, eng)}
+            "recycling": recycling(label, jobs) if eng == "servo" else None,
+            "seq_keys": seq_keys(run, eng), "seq_elements": seq_elements(run, eng)}
 
 
 def seq_keys(run: Run, eng: str) -> dict[str, set]:
@@ -298,6 +347,18 @@ def seq_keys(run: Run, eng: str) -> dict[str, set]:
             d = run.detector(eng, base, variant, int(r["run"]))
             if d is not None:
                 out[case].add(frozenset(keyset(d["findings"])))
+    return out
+
+
+def seq_elements(run: Run, eng: str) -> dict[str, set]:
+    """Per render (case/variant): the element counts (detector meta) the sequential runs saw."""
+    out = defaultdict(set)
+    for case, rows in pair_renders(run, eng).items():
+        base, variant = case.rsplit("/", 1)
+        for r in rows:
+            d = run.detector(eng, base, variant, int(r["run"]))
+            if d is not None:
+                out[case].add(d["meta"].get("elements"))
     return out
 
 
@@ -318,10 +379,32 @@ def p0_5_drift(p05: dict) -> list[dict]:
     return [{"engine": e, "phase": ph, **w} for (e, ph), w in sorted(worst.items())]
 
 
+def p0_5_cases(p05: dict, runs: list[int], meta: dict) -> list[dict]:
+    """P0.5 case verdicts over the same run indices as this result set.
+
+    Verdicts such as runs_ok and hit_runs are counts over runs, so a --quick run (runs 0-1) is compared
+    with P0.5 runs 0-1 re-scored by the same rules, not with the committed 5-run cases.csv.
+    """
+    if runs == p05["runs"]:
+        return p05["cases"]
+    key = ",".join(map(str, runs))
+    if key not in p05["subset_cases"]:
+        d = resolve_work(meta["work_dir"]) / "analysis" / f"p0_5-runs-{key.replace(',', '_')}"
+        d.mkdir(parents=True, exist_ok=True)
+        keep = {str(r) for r in runs}
+        for name in ("renders.csv", "checks.csv"):
+            write_csv(d / name, [r for r in read_csv(P0_5_RESULTS / name) if r["run"] in keep])
+        (d / "run_meta.json").write_text(json.dumps({"work_dir": p05["work_dir"]}) + "\n")
+        p05["subset_cases"][key] = case_rows(Run(d))[0]
+    return p05["subset_cases"][key]
+
+
 def load_p0_5() -> dict:
     meta = json.loads((P0_5_RESULTS / "run_meta.json").read_text())
     renders = read_csv(P0_5_RESULTS / "renders.csv")
-    return {"work": resolve_work(meta["work_dir"]), "cases": read_csv(P0_5_RESULTS / "cases.csv"),
+    return {"work": resolve_work(meta["work_dir"]), "work_dir": meta["work_dir"],
+            "cases": read_csv(P0_5_RESULTS / "cases.csv"), "subset_cases": {},
+            "runs": sorted({int(c["run"]) for c in read_csv(P0_5_RESULTS / "checks.csv")}),
             "findings": read_csv(P0_5_RESULTS / "findings.csv"),
             "renders": {e: pair_renders(renders, e) for e in ("servo", CHROMIUM)},
             "summary": json.loads((P0_5_RESULTS / "summary.json").read_text())}
@@ -340,10 +423,14 @@ def main(out: pathlib.Path = RESULTS) -> dict:
             base = res
         print(f"[p0_6] analyzed {label}", flush=True)
     keys = {k: v["seq_keys"] for k, v in results.items()}
-    tput, tput_mismatch = throughput(out, meta, keys)
+    elems = {k: v["seq_elements"] for k, v in results.items()}
+    tput, tput_mismatch, tput_diffs = throughput(out, meta, keys, seq_elems=elems)
     control = out / CONTROL
-    control_rows = (throughput(control, json.loads((control / "run_meta.json").read_text()), keys, out)[0]
-                    if (control / "run_meta.json").exists() else [])
+    control_rows = []
+    if (control / "run_meta.json").exists():
+        control_rows, _, control_diffs = throughput(control, json.loads((control / "run_meta.json").read_text()),
+                                                    keys, out, elems, "control")
+        tput_diffs += control_diffs
     variants = []
     for label, res in results.items():
         s = res["summary"]
@@ -355,6 +442,7 @@ def main(out: pathlib.Path = RESULTS) -> dict:
         for n in sorted({r["parallel"] for r in tput}):
             got = [r for r in [*tput, *control_rows] if r["label"] == label and r["parallel"] == n]
             s[f"tput_x{n}_bad"] = f"{sum(r['not_ok'] + r['keys_differ'] for r in got)}/{sum(r['checked'] for r in got)}"
+            s[f"tput_x{n}_missed_extra"] = f"{sum(r['missed'] for r in got)}/{sum(r['extra'] for r in got)}"
         variants.append(s)
     write_rows(out / "variants.csv", [{k: (json.dumps(v) if isinstance(v, dict) else v) for k, v in s.items()}
                                      for s in variants])
@@ -364,12 +452,20 @@ def main(out: pathlib.Path = RESULTS) -> dict:
                ("label", "vs", "side", "count", *FINDING_KEY))
     write_rows(out / "determinism.csv", [d for r in results.values() for d in r["det"]])
     write_rows(out / "rss.csv", [r["rss"] for r in results.values()])
+    recycled = {k: r["recycling"] for k, r in results.items() if r["recycling"] and r["recycling"][0]["recycles"]}
+    if recycled:
+        write_rows(out / "rss_curve.csv", [c for _, curve in recycled.values() for c in curve])
     if tput:
         write_rows(out / "throughput_summary.csv", tput)
+        write_rows(out / "tput_diffs.csv", tput_diffs,
+                   ("source", "label", "rep", "parallel", "case", "n_missed", "n_extra", "missed", "extra", "elements",
+                    "seq_elements"))
     summary = {"meta": meta, "variants": variants, "rss": [r["rss"] for r in results.values()],
-               "throughput": tput, "control": control_rows, "p0_5_drift": p0_5_drift(p05), "tput_mismatch": tput_mismatch, "diag": diag(out),
+               "throughput": tput, "control": control_rows, "p0_5_drift": p0_5_drift(p05), "tput_mismatch": tput_mismatch, "tput_diffs": tput_diffs, "diag": diag(out),
                "p0_5": {"timing": p05["summary"]["timing"], "recall": p05["summary"]["recall"],
                         "fp": p05["summary"]["fp"], "localization": p05["summary"]["localization"]},
+               "recycling": [row for row, _ in recycled.values()],
+               "rss_curve": [c for _, curve in recycled.values() for c in curve],
                "drift_tolerance": DRIFT_TOLERANCE, "baseline": BASELINE,
                "baseline_end": BASELINE_END}
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

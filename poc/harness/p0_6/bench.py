@@ -22,15 +22,15 @@ from p0.bench import SELF, Csv, is_servo, sampler
 from p0.chromium import ChromiumSession, is_chromium
 from p0.metrics import load_rgb, pixel_sha
 from p0.rss import tree_rss
-from p0.servo import ServoEngine, ServoProcessError
+from p0.servo import ServoEngine, ServoProcessError, check_disk
 from p0_5 import stabilize_js
 from p0_5.bench import SETTLE_MS, TIMEOUT_MS, Bench, _f, findings_sha
 from p0_5.engines import chromium_render, servo_job
 
 from . import CHROMIUM, servo_args
 
-JOB_FIELDS = ["label", "job_index", "case", "run", "status", "t_total_ms", "t_job_ms", "t_wait_ms", "teardown_ms",
-              "teardown_signal", "docs_at_start", "rss_bytes", "threads"]
+JOB_FIELDS = ["label", "job_index", "case", "run", "status", "engine_starts", "recycled", "restart_ms", "t_total_ms",
+              "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads"]
 TPUT_FIELDS = ["label", "rep", "engine", "parallel", "renders", "failures", "wall_s", "pages_per_min", "peak_rss_bytes"]
 TPUT_RENDER_FIELDS = ["label", "rep", "parallel", "case", "status", "error", "png_sha", "findings_sha", "png"]
 
@@ -42,7 +42,8 @@ def engine_of(label: str) -> str:
 class ModeBench(Bench):
     """One label (a teardown mode, or chromium): rows under out/, PNGs under work/<label>/."""
 
-    def __init__(self, servers, work: pathlib.Path, out: pathlib.Path, label: str, diag_docs: bool = False):
+    def __init__(self, servers, work: pathlib.Path, out: pathlib.Path, label: str, diag_docs: bool = False,
+                 recycle_every: int = 0):
         out.mkdir(parents=True, exist_ok=True)
         for stale in ("renders.csv", "checks.csv", "jobs.csv"):
             (out / stale).unlink(missing_ok=True)
@@ -53,6 +54,12 @@ class ModeBench(Bench):
         self.eng: ServoEngine | None = None
         self.peak_rss = 0
         self.rep = 0  # throughput repetition (PNG file name)
+        self.engine_starts = 0  # servo-render processes started for this label's sequential run (1 = no restart)
+        # Sequential run: replace servo-render after this many jobs on one process (0 = never). The job
+        # that pays the restart carries its cost in t_total_ms (close + start happen inside its clock).
+        self.recycle_every = recycle_every
+        self.jobs_on_engine = 0
+        self.restart_ms: float | None = None
 
     def job(self, engine, phase, mode, case_id, url, w, h, run, stab, probe) -> dict:
         # Same job as P0.5; only the PNG lands under the label so labels never overwrite each other.
@@ -72,25 +79,58 @@ class ModeBench(Bench):
                 self.run_servo(items)
         self.peak_rss = s.peak
 
-    def run_servo(self, work: list[tuple]) -> None:
+    def _new_servo(self) -> ServoEngine:
+        # Also the crash restart in P0.5's _servo_one: the replacement keeps this label's teardown mode.
+        self.engine_starts += 1
         eng = ServoEngine(servo_args(self.label, self.diag_docs))
+        self.eng = eng
+        return eng
+
+    def run_servo(self, work: list[tuple]) -> None:
+        eng = self._new_servo()
         try:
             self._warmup_servo(eng, work[0])
             pending = {}
             for item in work:
-                self.eng = eng
                 eng = self._servo_one(eng, item, pending)
         finally:
             eng.close()
 
+    def _servo_one(self, eng, item, pending):
+        """P0.5's _servo_one plus recycling: the restart runs inside the job's clock."""
+        phase, mode, case_id, page, variant, url, w, h, run, stab, probe = item
+        job = self.job("servo", phase, mode, case_id, url, w, h, run, stab, probe)
+        t0 = time.perf_counter()
+        self.restart_ms = None
+        if self.recycle_every and self.jobs_on_engine >= self.recycle_every:
+            eng.close()
+            eng = self._new_servo()
+            self.jobs_on_engine = 0
+            self.restart_ms = (time.perf_counter() - t0) * 1000
+        try:
+            res = eng.render(servo_job(job))
+            self.jobs_on_engine += 1
+        except ServoProcessError as e:
+            res = {"status": "crash", "error": str(e)}
+            eng.kill()
+            eng = self._new_servo()
+            self.jobs_on_engine = 0
+        res["t_total_ms"] = (time.perf_counter() - t0) * 1000
+        self._done("servo", item, job, res, pending)
+        return eng
+
     def _done(self, engine, item, job, res, pending):
         super()._done(engine, item, job, res, pending)
         self.n_jobs += 1
+        check_disk(self.work)  # outside the job's clock
         rss, threads = self._engine_rss(engine)
         t_total, t_job = res.get("t_total_ms"), res.get("t_job_ms")
         self.jobs.add({
             "label": self.label, "job_index": self.n_jobs, "case": item[2], "run": item[8],
-            "status": res.get("status"), "t_total_ms": _f(t_total), "t_job_ms": _f(t_job),
+            "status": res.get("status"), "engine_starts": self.engine_starts if self.label != CHROMIUM else "",
+            "recycled": int(self.restart_ms is not None) if engine != CHROMIUM else "",
+            "restart_ms": _f(self.restart_ms),
+            "t_total_ms": _f(t_total), "t_job_ms": _f(t_job),
             "t_wait_ms": _f(t_total - t_job) if t_total is not None and t_job is not None else "",
             "teardown_ms": _f(res.get("teardown_ms")), "teardown_signal": res.get("teardown_signal") or "",
             "docs_at_start": "" if res.get("docs_at_start") is None else res["docs_at_start"],

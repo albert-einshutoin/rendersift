@@ -15,14 +15,15 @@ def variants_table(s: dict) -> list[str]:
     lines = [
         "| label | renders ok | recall L / E / S | FP | loc. | case diffs vs P0.5 / vs 200 ms | finding-row diffs vs P0.5 / vs 200 ms "
         "| det. within tol. (exact) | max drift: runs / vs P0.5 | to findings med / p90 (ms) | to findings incl. queue wait | "
-        "to job end med / p90 | teardown med / max | sequential findings identical | parallel renders not ok or with other finding keys x1 / x4 / x8 |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "to job end med / p90 | teardown med / max | sequential findings identical | parallel renders not ok or with other finding keys x1 / x4 / x8 "
+        "| x8 renders missing / adding findings |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
         f"| P0.5 Servo (old) | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | - | - | 120 (111) | ≤25 / - "
         f"| {_ms(p['servo']['ttf_median_ms'], p['servo']['ttf_p90_ms'])} | - "
-        f"| {_ms(p['servo']['check_median_ms'], p['servo']['check_p90_ms'])} | 200 / - | - | - |",
+        f"| {_ms(p['servo']['check_median_ms'], p['servo']['check_p90_ms'])} | 200 / - | - | - | - |",
         f"| P0.5 Chromium (old) | 600/600 | - | - | - | - | - | 120 (120) | - "
         f"| {_ms(p['chromium']['ttf_median_ms'], p['chromium']['ttf_p90_ms'])} | - "
-        f"| {_ms(p['chromium']['check_median_ms'], p['chromium']['check_p90_ms'])} | - | - | - |",
+        f"| {_ms(p['chromium']['check_median_ms'], p['chromium']['check_p90_ms'])} | - | - | - | - |",
     ]
     for v in s["variants"]:
         servo = v["engine"] == "servo"
@@ -37,7 +38,7 @@ def variants_table(s: dict) -> list[str]:
             f"| {_ms(v['ttf_median_ms'], v['ttf_p90_ms'])} | {_ms(v['ttf_harness_median_ms'], v['ttf_harness_p90_ms'])} "
             f"| {_ms(v['job_end_median_ms'], v['job_end_p90_ms'])} | {_ms(v['teardown_median_ms'], v['teardown_max_ms'])} "
             f"| {'yes' if v['seq_identical'] else ('n/a' if not servo else 'NO')} "
-            f"| {' / '.join(_v(v.get(f'tput_x{n}_bad')) for n in (1, 4, 8))} |")
+            f"| {' / '.join(_v(v.get(f'tput_x{n}_bad')) for n in (1, 4, 8))} | {_v(v.get('tput_x8_missed_extra'))} |")
     return lines
 
 
@@ -69,6 +70,35 @@ def tput_table(s: dict) -> list[str]:
     lines += ["", "'finding keys differ' = a parallel render whose (type, selector) set matches none of that label's "
               "sequential runs; 'output differs' = full detector output (incl. rects) matches none. "
               "Not ok or keys differ: " + ("; ".join(f"{k}: {', '.join(v[:6])}" for k, v in mm.items()) if mm else "none") + "."]
+    return lines
+
+
+def diffs_table(s: dict) -> list[str]:
+    if not s.get("tput_diffs"):
+        return ["(no parallel render with other finding keys)"]
+    lines = ["| run | label | rep | parallel | render | findings missing | findings added | elements (sequential) |",
+             "|---|---|---|---|---|---|---|---|"]
+    for d in s["tput_diffs"]:
+        lines.append(f"| {d['source']} | {d['label']} | {d['rep']} | {d['parallel']} | {d['case']} | {d['n_missed']} | "
+                     f"{d['n_extra']}{' (' + d['extra'] + ')' if d['extra'] else ''} | {d['elements']} ({d['seq_elements']}) |")
+    return lines + ["", "Missing = a (type, selector) every sequential run of that label found; added = one none found. "
+                        "Elements = the detector's element count; full lists in tput_diffs.csv."]
+
+
+def recycling_tables(s: dict) -> list[str]:
+    if not s.get("recycling"):
+        return ["(no label recycled servo-render)"]
+    lines = ["| label | recycles | processes | restart (close + start) med / max ms | job carrying the restart med / max ms "
+             "| other jobs med ms | RSS per process: first → max MiB |", "|---|---|---|---|---|---|---|"]
+    for r in s["recycling"]:
+        segs = "; ".join(f"{g['rss_first_mib']} → {g['rss_max_mib']}" for g in r["segments"])
+        lines.append(f"| {r['label']} | {r['recycles']} | {r['processes']} | {_ms(r['restart_median_ms'], r['restart_max_ms'])} "
+                     f"| {_ms(r['recycle_job_median_ms'], r['recycle_job_max_ms'])} | {_v(r['other_job_median_ms'])} | {segs} |")
+    lines += ["", f"RSS right after the job, every 25th job plus each process's first and last job (rss_curve.csv):", "",
+              "| label | job | process | RSS MiB |", "|---|---|---|---|"]
+    for c in s["rss_curve"]:
+        lines.append(f"| {c['label']} | {c['job_index']}{' (restart)' if c['recycled'] == '1' else ''} | {c['process']} "
+                     f"| {c['rss_mib']} |")
     return lines
 
 
@@ -112,11 +142,15 @@ def to_markdown(s: dict) -> str:
         "before + after + diff.", "",
         f"Queue wait per job, median / p90 ms: {', '.join(f'{k} {v}' for k, v in waits.items())}.", "",
         f"Signal outcomes: {signals or 'n/a'}.", "",
+        "Sequential crashes (each restarts servo-render with the same --teardown mode): "
+        + ", ".join(f"{v['label']} {v.get('crashes', 0)}" for v in s["variants"] if v["engine"] == "servo") + ".", "",
         "P0.5's own run-to-run drift under the same criterion (stabilization `full`): "
         + "; ".join(f"{d['engine']} {d['phase']} {d['within']}/{d['cases']} within {s['drift_tolerance']}/255, max "
                     f"{d['max_drift']}{' (' + d['case'] + ')' if d['case'] else ''}" for d in s["p0_5_drift"]) + ".", "",
         "## RSS over the sequential run", "", *rss_table(s), "",
+        "## Process recycling (sequential)", "", *recycling_tables(s), "",
         "## Throughput", "", *tput_table(s), "",
+        "## Parallel renders with other finding keys", "", *diffs_table(s), "",
         "## 8-parallel control (extra reps, same seq reference)", "", *control_table(s), "",
         "## Live documents at job start (diag)", "", *diag_table(s), "",
     ]

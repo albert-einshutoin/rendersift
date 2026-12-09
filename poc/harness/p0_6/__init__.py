@@ -14,6 +14,12 @@ MODES = ("fixed200", "none", "signal", "deferred", "reuse")
 # The baseline again after every variant, to show how far the machine drifted during the run.
 BASELINE_END = "fixed200_end"
 CHROMIUM = "chromium"
+# The configuration the user chose after P0.6: servo-render with no --teardown flag (its default is now
+# `signal`), recycled by the harness every RECYCLE_EVERY jobs (`p0_6.run --recycle-every`).
+DEFAULT_LABEL = "default"
+RECYCLE_EVERY = 100
+# Its own result set (poc/results/p0_6/default_recycle/, make p0_6-default), analyzed like the main run.
+DEFAULT_RESULTS = "default_recycle"
 # Extra 8-parallel reps of the baseline and `none` (make p0_6-control), analyzed against the main run.
 CONTROL = "control_x8"
 
@@ -23,7 +29,10 @@ DRIFT_TOLERANCE = 7
 
 
 def servo_args(label: str, diag_docs: bool = False) -> tuple[str, ...]:
+    diag = ("--diag-docs",) if diag_docs else ()
+    if label == DEFAULT_LABEL:
+        return diag
     mode = BASELINE if label == BASELINE_END else label
     if mode not in MODES:
         raise ValueError(f"unknown teardown mode {label!r}")
-    return (f"--teardown={mode}", *(["--diag-docs"] if diag_docs else []))
+    return (f"--teardown={mode}", *diag)

@@ -11,6 +11,7 @@ import asyncio
 import datetime as dt
 import json
 import pathlib
+import os
 import time
 
 from p0.bench import Csv
@@ -19,7 +20,8 @@ from p0.server import Servers
 from p0_5 import PAIRS_FILE
 from p0_5.run import chromium_version
 
-from . import BASELINE, BASELINE_END, CHROMIUM, MODES, RESULTS, WORK_ROOT, analyze, portable
+from . import (BASELINE, BASELINE_END, CHROMIUM, DEFAULT_LABEL, MODES, RECYCLE_EVERY, RESULTS, WORK_ROOT, analyze,
+               portable)
 from .bench import TPUT_FIELDS, TPUT_RENDER_FIELDS, ModeBench
 
 QUICK_PAIRS = {"b01-promo-overflow", "b10-tabs-wrap", "c01-button-color", "c09-tab-copy"}
@@ -38,7 +40,11 @@ def main() -> None:
     ap.add_argument("--parallel", default="1,4,8")
     ap.add_argument("--tput-reps", type=int, default=2, help="repetitions of the whole throughput phase")
     ap.add_argument("--quick", action="store_true", help="4 pairs, 2 runs, parallel 1,4")
-    ap.add_argument("--out", default=str(RESULTS))
+    ap.add_argument("--recycle-every", type=int, default=RECYCLE_EVERY,
+                    help=f"sequential phase: restart servo-render every N jobs for the `{DEFAULT_LABEL}` label "
+                         "(0 = never); the other labels never recycle")
+    ap.add_argument("--out", help="results dir (default poc/results/p0_6/; --quick: a new dir in the run's "
+                                  "work dir under $P0_CACHE, so a quick run never overwrites committed results)")
     args = ap.parse_args()
 
     manifest = json.loads(PAIRS_FILE.read_text())
@@ -52,28 +58,38 @@ def main() -> None:
     phases = set(args.phases.split(","))
     parallel = [int(n) for n in args.parallel.split(",")]
 
-    out = pathlib.Path(args.out)
+    work = WORK_ROOT / f"p0_6-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    work.mkdir(parents=True, exist_ok=True)
+    out = pathlib.Path(args.out) if args.out else (work / "results" if args.quick else RESULTS)
     out.mkdir(parents=True, exist_ok=True)
     for stale in ("throughput.csv", "tput_renders.csv"):
         (out / stale).unlink(missing_ok=True)
-    work = WORK_ROOT / f"p0_6-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    work.mkdir(parents=True, exist_ok=True)
+    log(f"results -> {out}")
     started = time.perf_counter()
     seq_labels = [*modes, BASELINE_END, CHROMIUM]
     meta = {"work_dir": portable(work), "phases": sorted(phases), "quick": args.quick, "runs": args.runs,
-            "modes": modes, "seq_labels": seq_labels, "diag_labels": list(DIAG_MODES), "parallel": parallel, "tput_reps": args.tput_reps,
+            "modes": modes, "seq_labels": seq_labels,
+            "recycle_every": {DEFAULT_LABEL: args.recycle_every} if DEFAULT_LABEL in modes else {}, "diag_labels": list(DIAG_MODES), "parallel": parallel, "tput_reps": args.tput_reps,
             "pairs": len(pairs), "viewports": viewports, "labels": {}}
 
     with Servers() as servers:
         if "seq" in phases:
             for label in seq_labels:
-                bench = ModeBench(servers, work, out / "runs" / label, label)
+                bench = ModeBench(servers, work, out / "runs" / label, label,
+                                  recycle_every=args.recycle_every if label == DEFAULT_LABEL else 0)
                 items = list(bench.pair_work(pairs, viewports, args.runs))
+                load_before = os.getloadavg()
                 t = time.perf_counter()
                 bench.run_seq(items)
                 wall = time.perf_counter() - t
-                meta["labels"][label] = {"jobs": len(items), "wall_s": round(wall, 1), "peak_rss_bytes": bench.peak_rss}
-                log(f"seq {label}: {len(items)} jobs in {wall:.0f}s, peak RSS {bench.peak_rss / 2**20:.0f} MiB")
+                # 1/5/15-min load averages around the label: the labels run one after another, so other work on
+                # the machine during one label biases the comparison between labels.
+                meta["labels"][label] = {"jobs": len(items), "wall_s": round(wall, 1), "peak_rss_bytes": bench.peak_rss,
+                                         "engine_starts": bench.engine_starts,
+                                         "loadavg_before": [round(x, 2) for x in load_before],
+                                         "loadavg_after": [round(x, 2) for x in os.getloadavg()]}
+                log(f"seq {label}: {len(items)} jobs in {wall:.0f}s, peak RSS {bench.peak_rss / 2**20:.0f} MiB, "
+                    f"load avg 1/5/15 min after {meta['labels'][label]['loadavg_after']}")
         if "diag" in phases:
             for label in DIAG_MODES:
                 bench = ModeBench(servers, work / "diag", out / "diag" / label, label, diag_docs=True)
