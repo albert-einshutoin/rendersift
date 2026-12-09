@@ -158,7 +158,8 @@ def main(out: pathlib.Path, work: pathlib.Path | None, assets_dir: pathlib.Path,
         w.writeheader()
         w.writerows(cases)
     summary = summarize(cases, rows, tput, med(env.get("playwright_driver_start_ms") or []),
-                        n_warm=n_warm, cold_runs=int(env.get("cold_runs") or 0), annotations=annotations)
+                        n_warm=n_warm, cold_runs=int(env.get("cold_runs") or 0), annotations=annotations,
+                        superseded={f.stem: list(csv.DictReader(f.read_text().splitlines())) for f in (out / "superseded").glob("*.csv")})
     (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     (out / "summary.md").write_text(to_markdown(summary, cases))
     if doc is not None:

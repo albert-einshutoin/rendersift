@@ -33,6 +33,7 @@ class ServoEngine:
         self.stderr_tail: list[str] = []
         threading.Thread(target=self._drain_stderr, daemon=True).start()
         ready = self._read_line(STARTUP_TIMEOUT_S)
+        ready.pop("_t_arrived", None)
         if ready.get("event") != "ready":
             raise ServoProcessError(f"unexpected first line: {ready}")
         self.init_ms = ready["init_ms"]
@@ -42,30 +43,37 @@ class ServoEngine:
             self.stderr_tail = (self.stderr_tail + [line.rstrip()])[-20:]
 
     def _read_line(self, timeout_s: float) -> dict:
-        box: list[str] = []
-        reader = threading.Thread(target=lambda: box.append(self.proc.stdout.readline()), daemon=True)
+        """Next JSON line from servo-render; `_t_arrived` is perf_counter() when the line was read."""
+        box: list[tuple[str, float]] = []
+        reader = threading.Thread(
+            target=lambda: box.append((self.proc.stdout.readline(), time.perf_counter())), daemon=True)
         reader.start()
         reader.join(timeout_s)
         if not box:
             self.kill()
             raise ServoProcessError(f"no response within {timeout_s}s")
-        if not box[0]:
+        line, arrived = box[0]
+        if not line:
             code = self.proc.wait(timeout=10)
             tail = " | ".join(self.stderr_tail[-5:])
             raise ServoProcessError(f"servo-render exited with code {code}: {tail}")
-        return json.loads(box[0])
+        return {**json.loads(line), "_t_arrived": arrived}
 
     def render(self, job: dict) -> dict:
-        t_sent = time.perf_counter()
         self.proc.stdin.write(json.dumps(job) + "\n")
         self.proc.stdin.flush()
-        timeout_s = job["timeout_ms"] / 1000 * 2 + RESULT_GRACE_S
-        res = self._read_line(timeout_s)
-        # servo-render times t_native_ms from when it picks up the job up to the native PNG being
-        # written; after that it still probes the page and tears the WebView down (~200 ms) before
-        # replying. Cold time stops at the PNG, as on the Chromium side.
-        if res.get("t_native_ms") is not None:
-            res["t_png_abs"] = t_sent + res["t_native_ms"] / 1000
+        deadline = time.perf_counter() + job["timeout_ms"] / 1000 * 2 + RESULT_GRACE_S
+        t_png = None
+        while True:
+            res = self._read_line(max(deadline - time.perf_counter(), 0.001))
+            if res.get("event") != "png_written":
+                break
+            # Harness wall clock when servo-render reported the native PNG on disk (before its probes
+            # and teardown), like the Chromium side stopping right after page.screenshot returns.
+            t_png = res["_t_arrived"]
+        res.pop("_t_arrived", None)
+        if t_png is not None:
+            res["t_png_abs"] = t_png
         return res
 
     def close(self):

@@ -35,7 +35,8 @@ def _short(case: str) -> str:
 # ---- computation -------------------------------------------------------------------------------------
 
 def summarize(cases: list[dict], rows: list[dict], tput: list[dict], driver_ms: float | None = None, *,
-              n_warm: int = 0, cold_runs: int = 0, annotations: dict | None = None) -> dict:
+              n_warm: int = 0, cold_runs: int = 0, annotations: dict | None = None,
+              superseded: dict[str, list[dict]] | None = None) -> dict:
     n = len(cases)
     ok = {e: [c for c in cases if c[f"{e}_outcome"] in PASS_OUTCOMES] for e in ENGINES}
     clean = {e: sum(c[f"{e}_outcome"] == "success" for c in cases) for e in ENGINES}
@@ -86,8 +87,38 @@ def summarize(cases: list[dict], rows: list[dict], tput: list[dict], driver_ms: 
         "nondeterministic": _nondeterministic(cases),
         "categories": _categories(cases), "throughput": tput, "annotations": annotations or {},
         "ready": _ready(cases, rows),
+        "cold_history": _cold_history(superseded or {}, rows),
         "failures": [c for c in cases if c["servo_outcome"] not in PASS_OUTCOMES or not c["diff_le_2pct"]],
     }
+
+
+def _cold_stats(rows: list[dict]) -> dict:
+    """Per engine: median across cases of the per-case median ok t_cold_ms, plus failed/total cold runs."""
+    out = {}
+    for e in ENGINES:
+        cold = [r for r in rows if r["engine"] == e and r["phase"] == "cold"]
+        if not cold:
+            continue
+        per_case = defaultdict(list)
+        for r in cold:
+            if r["status"] == "ok" and r.get("t_cold_ms"):
+                per_case[r["case"]].append(float(r["t_cold_ms"]))
+        out[e] = {"cold_ms": _med([statistics.median(v) for v in per_case.values()]),
+                  "failed": sum(r["status"] != "ok" for r in cold), "runs": len(cold)}
+    return out
+
+
+def _cold_history(superseded: dict[str, list[dict]], rows: list[dict]) -> list[dict]:
+    """Superseded cold measurements (poc/results/superseded/*.csv, sorted by name) followed by the current rows.
+    An engine missing from a superseded file was not re-measured in that version: its current rows are used."""
+    current = _cold_stats(rows)
+    out = []
+    for name, srows in [*sorted(superseded.items()), ("current", rows)]:
+        stats = {**current, **_cold_stats(srows)}
+        out.append({"version": name, "engines": stats,
+                    "measured": sorted(_cold_stats(srows)),
+                    "ratio": _ratio(stats.get("servo", {}).get("cold_ms"), stats.get("chromium", {}).get("cold_ms"))})
+    return out
 
 
 def _run_counts(rows):
@@ -290,10 +321,24 @@ def block_key_ratios(s: dict) -> list[str]:
     ]
 
 
+def block_cold_history(s: dict) -> list[str]:
+    out = ["| Version | Servo cold median | Chromium cold median | Servo/Chromium | Servo cold failures | Chromium cold failures |",
+           "|---|---|---|---|---|---|"]
+    for h in s["cold_history"]:
+        cells = []
+        for e in ENGINES:
+            st = h["engines"].get(e)
+            mark = "" if e in h["measured"] or h["version"] == "current" else " (current)"
+            cells.append("n/a" if not st or st['cold_ms'] is None else f"{st['cold_ms']:.2f} ms{mark}")
+        fails = [f"{h['engines'][e]['failed']}/{h['engines'][e]['runs']}" if e in h["engines"] else "n/a" for e in ENGINES]
+        out.append(f"| `{h['version']}` | {cells[0]} | {cells[1]} | {_p(h['ratio'])} | {fails[0]} | {fails[1]} |")
+    return out
+
+
 BLOCKS = {
     "thresholds": block_thresholds, "medians": block_medians, "throughput": block_throughput,
     "categories": block_categories, "ready": block_ready, "determinism": block_determinism,
-    "failures": block_failures, "key-ratios": block_key_ratios,
+    "failures": block_failures, "key-ratios": block_key_ratios, "cold-history": block_cold_history,
 }
 
 
@@ -313,6 +358,7 @@ def to_markdown(s: dict, cases: list[dict]) -> str:
     L = ["# P0 results summary (generated)", "", "## Thresholds", "", *block_thresholds(s),
          "", "## Key ratios", "", *block_key_ratios(s),
          "", "## Medians across cases", "", *block_medians(s),
+         "", "## Cold-start history (superseded measurements)", "", *block_cold_history(s),
          "", "## Per category", "", *block_categories(s),
          "", "## Throughput", "", *block_throughput(s),
          "", "## Ready detection", "", *block_ready(s),

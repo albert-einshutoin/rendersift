@@ -60,7 +60,7 @@ Cold runs take the native capture only. The timeout is 15 s. Visual comparison b
 **Metrics and runs.**
 
 - **Cold:** 3 runs per case. Each run starts a new engine process and renders one page.
-  - The timer starts just before the engine process is spawned (Servo) or `browser.launch()` is called (Chromium). It stops when the **native PNG has been written**. For Servo, `servo-render` reports the time from picking up the job to the PNG being saved, and the harness adds that to the moment the job was sent.
+  - The timer starts just before the engine process is spawned (Servo) or `browser.launch()` is called (Chromium). It stops when the **native PNG has been written**. Both endpoints are taken on the harness's own Python wall clock: for Chromium when `page.screenshot` returns, for Servo when the harness receives the `png_written` line that `servo-render` prints to stdout right after the PNG is saved.
   - Work after the PNG is not in the cold time: the marker and page-error probes, Servo's fixed 200 ms WebView teardown, and Chromium's context close. It is recorded separately as `t_cold_total_ms` (engine start → engine call returned) and shown as a sensitivity check.
   - Chromium cold is measured inside an already-running Playwright driver. Driver start-up is measured separately and shown as a sensitivity check.
 - **Warm:** 10 runs per case on one long-lived engine. Each run uses a new WebView for Servo and a new context for Chromium.
@@ -87,21 +87,21 @@ Everything between the `p0:` markers in this report is generated from `poc/resul
 <!-- p0:thresholds -->
 | Criterion | Target | Actual | Met |
 |---|---|---|---|
-| Render success (no blank/crash/timeout) | >= 80% of cases | 48/48 = 100.0% (Chromium 48/48). Counts `js_error` as success; excluding it: Servo 44/48, Chromium 48/48. Cold runs that produced a PNG: Servo 143/144, Chromium 144/144 | **yes** |
+| Render success (no blank/crash/timeout) | >= 80% of cases | 48/48 = 100.0% (Chromium 48/48). Counts `js_error` as success; excluding it: Servo 44/48, Chromium 48/48. Cold runs that produced a PNG: Servo 144/144, Chromium 144/144 | **yes** |
 | Visual diff ratio <= 2% vs Chromium | >= 70% of cases | 12/48 = 25.0% | **no** |
-| Peak memory vs Chromium (median per-page, cold) | <= 50% | 103.05 MiB vs 672.0 MiB = 15% | **yes** |
+| Peak memory vs Chromium (median per-page, cold) | <= 50% | 103.25 MiB vs 672.0 MiB = 15% | **yes** |
 | Cold start vs Chromium (median, engine start -> native PNG written) | <= 50% | 139 ms vs 387 ms = 36% | **yes** |
 | Deterministic output (all 10 warm runs completed, identical pixels and PNG bytes) | 100% of successful cases | 46/48 (Chromium 44/48) | **no** |
 
 Sensitivity checks (none of these is a threshold metric):
 
-- **Cold start including the Playwright driver** (median 128 ms, added to Chromium only): Servo/Chromium = 26.94%.
-- **Cold start until the engine call returned** (`t_cold_total_ms`: adds the post-PNG page probes, Servo's fixed 200 ms WebView teardown and Chromium's context close): 347 ms vs 393 ms = 88.27%.
+- **Cold start including the Playwright driver** (median 128 ms, added to Chromium only): Servo/Chromium = 26.92%.
+- **Cold start until the engine call returned** (`t_cold_total_ms`: adds the post-PNG page probes, Servo's fixed 200 ms WebView teardown and Chromium's context close): 346 ms vs 393 ms = 88.12%.
 - **Diff with ±1 px tolerance:** 25/48 cases are <= 2%.
 
 Cold runs that failed (3 per case, each a fresh engine process; the case outcome above comes from warm run 0, so these are not in the success row):
 
-- **servo:** 1/144: n02 @390 run 2 (crash: servo-render exited with code -11:)
+- **servo:** 0/144
 - **chromium:** 0/144
 <!-- /p0:thresholds -->
 
@@ -109,10 +109,10 @@ Cold runs that failed (3 per case, each a fresh engine process; the case outcome
 
 <!-- p0:key-ratios -->
 - Visual parity: 12/48 = 25.00% of cases within 2% (target 70%); 25/48 with ±1 px tolerance.
-- Cold start, Servo/Chromium: 35.84% to native PNG; 26.94% with the Playwright driver added to Chromium; 88.27% until the engine call returned.
-- Memory, Servo/Chromium: 15.33% cold, 43.33% warm (Chromium uses 6.52× cold and 2.31× warm).
+- Cold start, Servo/Chromium: 35.82% to native PNG; 26.92% with the Playwright driver added to Chromium; 88.12% until the engine call returned.
+- Memory, Servo/Chromium: 15.36% cold, 43.33% warm (Chromium uses 6.51× cold and 2.31× warm).
 - Throughput at ×8, Servo/Chromium: 1.64×.
-- Cold-run failures: Servo 1/144, Chromium 0/144.
+- Cold-run failures: Servo 0/144, Chromium 0/144.
 <!-- /p0:key-ratios -->
 
 ### Medians across cases
@@ -121,10 +121,10 @@ Cold runs that failed (3 per case, each a fresh engine process; the case outcome
 | Metric (median across cases) | Servo | Chromium |
 |---|---|---|
 | Cold: engine start → native PNG written (ms) | 139 | 387 |
-| Cold: engine start → engine call returned (ms, median over runs) | 347 | 393 |
+| Cold: engine start → engine call returned (ms, median over runs) | 346 | 393 |
 | Warm: native ready → PNG (ms) | 85.45 | 149.70 |
 | Warm: marker + 300 ms settle → PNG (ms) | 397 | 502 |
-| Peak RSS, cold single page (MiB) | 103.05 | 672.00 |
+| Peak RSS, cold single page (MiB) | 103.25 | 672.00 |
 | Peak RSS during a warm render (MiB) | 317.75 | 733.25 |
 <!-- /p0:medians -->
 
@@ -252,7 +252,7 @@ The numbers behind these options are in [Key ratios](#key-ratios) and the [per-c
 1. **Continue Plan A: Servo as the default engine.**
    - Accept, or work to close, the visual-parity gap. It is the one threshold far from its target.
    - Cold start to the native PNG meets the target. If the engine's own post-PNG teardown is counted, it does not (see the `t_cold_total_ms` sensitivity line).
-   - The strengths measured here are memory (cold and warm) and parallel throughput at ×8. Against that: Servo had cold-run crashes (SIGSEGV) in fresh processes, and Chromium had none.
+   - The strengths measured here are memory (cold and warm) and parallel throughput at ×8. Against that: Servo had intermittent cold-run crashes (SIGSEGV) in fresh processes in the earlier cold measurements (3/144, then 1/144; 0/144 in the current one, see [Known gaps](#known-gaps-in-this-data)), and Chromium had none in any of them.
    - Determinism fails on both engines, only on pages that never stop animating (h02) or that differ below tolerance (v01, Chromium).
 2. **Plan A with a narrower scope.** Servo is the default only for the categories where it is closest to Chromium: react-vite, vue and broken-layout have the lowest median diffs and the most cases within 2%. Chromium would be used for static/editorial typography, modern-css, server-rendered tables and forms, and heavy-js. No category meets the 70% diff bar on its own, so the scope would also need a looser diff target or per-category baselines.
 3. **Plan B: Chromium as the default engine.** Servo stays an optional or experimental backend. The trade-off is the memory multiple and the ×8 throughput gap in [Key ratios](#key-ratios).
@@ -271,11 +271,21 @@ The numbers behind these options are in [Key ratios](#key-ratios) and the [per-c
 ## Known gaps in this data
 
 - The Chromium ×8 peak RSS is a lower bound (see †).
-- **The cold phase was re-run for both engines after the main run** (run `20261209-131414`, 131 s). The first version of this report stopped the cold timer only after post-PNG work. That added about 200 ms to Servo (its fixed WebView teardown plus probes) and a few ms to Chromium (context close).
-  - Before: Servo 351 ms vs Chromium 391 ms median, Servo/Chromium = 89%, threshold **not met**.
-  - After: cold now stops at the written PNG, and the threshold is **met** (see the table above).
-  - All 144 + 144 cold rows in `runs.csv`, their PNGs, and `playwright_driver_start_ms` in `environment.json` come from the re-run. Warm and throughput rows are unchanged.
-  - Cold-run crashes moved from 3/144 (s01 @1280, s05 @390, v02 @1280) in the main run to the 1/144 listed above. Cold peak RSS moved by under 1%. Both point to the crashes being intermittent rather than tied to specific pages.
+- **The cold phase was measured three times; only the last one is in `runs.csv`.** Earlier rows are kept in `poc/results/superseded/` and summarised below (generated from those files).
+  - `cold-v1-stop-after-teardown`: the main run. The timer stopped only after post-PNG work, which added about 200 ms to Servo (its fixed WebView teardown plus probes) and a few ms to Chromium (context close).
+  - `cold-v2-servo-synthesized-endpoint`: both engines re-run (run `20261209-131414`, 131 s) with the timer stopped at the written PNG. Servo's endpoint was synthesized (job send time + the time `servo-render` reported), while Chromium's was the harness wall clock. Chromium's cold rows, its PNGs and `playwright_driver_start_ms` still come from this run.
+  - `current`: Servo only re-run (run `20261209-134853`) with the `png_written` wall-clock endpoint described in Method. Warm and throughput rows are unchanged throughout.
+  - "(current)" marks an engine that was not re-measured in that version.
+
+<!-- p0:cold-history -->
+| Version | Servo cold median | Chromium cold median | Servo/Chromium | Servo cold failures | Chromium cold failures |
+|---|---|---|---|---|---|
+| `cold-v1-stop-after-teardown` | 350.90 ms | 392.15 ms | 89.48% | 3/144 | 0/144 |
+| `cold-v2-servo-synthesized-endpoint` | 138.85 ms | 387.40 ms (current) | 35.84% | 1/144 | 0/144 |
+| `current` | 138.75 ms | 387.40 ms | 35.82% | 0/144 | 0/144 |
+<!-- /p0:cold-history -->
+
+  The failed Servo cold runs differ between versions (v1: s01 @1280, s05 @390, v02 @1280) and cold peak RSS moved by under 1%, which points to intermittent crashes rather than specific pages.
 - **b01 was re-rendered after the main run.** Its API-key text was changed to an obviously fake placeholder (`EXAMPLE_NOT_A_REAL_KEY_000…`, same length, so the box still overflows), so that secret scanners don't flag it. b01's warm runs come from run `20261209-123427`. Its diff moved from 0.0323 to 0.0327 at 1280 and from 0.0348 to 0.0354 at 390, still above 2%. The throughput rows still include the original b01 render (1 of 48 pages per level).
 - Paths in `runs.csv` are relative to the run dir, and `environment.json` records `run_id` and `$P0_CACHE`-relative paths. `python -m p0.analyze` finds PNGs under `$P0_CACHE/runs/<run_id>` (override with `P0_RUN_DIR`) and regenerates `poc/results/summary.*`, `cases.csv`, `docs/p0-assets/` and the generated blocks of this report.
 - The diff threshold uses Chromium as ground truth. Where both engines are "acceptable" but different (form controls, anti-aliasing), the threshold counts it against Servo.

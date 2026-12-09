@@ -1,7 +1,8 @@
 //! P0 probe: embed Servo through the `servo` crate (libservo), render offscreen
 //! with a `SoftwareRenderingContext`, and write PNGs.
 //!
-//! Protocol: one JSON job per stdin line, one JSON result per stdout line.
+//! Protocol: one JSON job per stdin line. Per job, stdout gets `{"event":"png_written"}` as soon as
+//! the native PNG is on disk, then one JSON result line.
 //! The process stays up until stdin closes, so the same binary measures both
 //! cold (one job, then EOF) and warm (many jobs on one engine) renders.
 //!
@@ -270,6 +271,8 @@ impl Engine {
             .save(&job.out_native)
             .map_err(|e| ("error", format!("write png: {e}")))?;
         result.t_native_ms = Some(ms(start.elapsed()));
+        // Lets the harness stop the cold clock on its own wall clock, before the probes and teardown below.
+        emit(&serde_json::json!({ "event": "png_written", "id": job.id }));
         result.marker_at_native = Some(self.marker(webview, delegate, deadline));
 
         let Some(out_settled) = &job.out_settled else {

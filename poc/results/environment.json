@@ -39,5 +39,6 @@
   132.1
  ],
  "cold_rerun_id": "20261209-131414",
- "cold_rerun_note": "Cold rows (both engines) and playwright_driver_start_ms come from run cold_rerun_id: cold time now stops when the native PNG is written; t_cold_total_ms keeps engine start -> engine returned. Their PNGs were copied into this run_id's dir."
+ "cold_rerun_note": "Cold rows: Chromium (and playwright_driver_start_ms) from run cold_rerun_id; Servo from run servo_cold_rerun_id, where the cold clock stops when servo-render reports png_written on stdout. Both stop at the native PNG on the harness's wall clock; t_cold_total_ms runs until the engine call returned. PNGs were copied into this run_id's dir. Earlier cold rows are kept in poc/results/superseded/.",
+ "servo_cold_rerun_id": "20261209-134853"
 }
