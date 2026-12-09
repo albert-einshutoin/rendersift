@@ -300,6 +300,16 @@ def diag(out: pathlib.Path) -> dict:
 
 
 # ---- main ----------------------------------------------------------------------------------------
+def processes(eng: str, jobs: list[dict]) -> int:
+    """servo-render processes that ran the label's jobs, from the data: the highest engine_starts (recycles and
+    crash restarts both start one). Rows without that column (runs before it existed) restart only after a crash.
+    Chromium: one browser per label."""
+    if eng != "servo":
+        return 1
+    starts = [int(j["engine_starts"]) for j in jobs if j.get("engine_starts")]
+    return max(starts) if starts else 1 + sum(j["status"] == "crash" for j in jobs)
+
+
 def analyze_label(out, meta, label, p05, base) -> dict:
     eng = engine_of(label)
     run = label_run(out, meta, label)
@@ -318,6 +328,7 @@ def analyze_label(out, meta, label, p05, base) -> dict:
     s = {"label": label, "engine": eng, "renders": len(renders),
          "not_ok": sum(r["status"] != "ok" for r in renders),
          "crashes": sum(j["status"] == "crash" for j in jobs),
+         "processes": processes(eng, jobs),
          **verdicts(cases, eng),
          "case_diffs_vs_p0_5": sum(d["vs"] == "p0_5" for d in cdiff),
          "finding_diffs_vs_p0_5": sum(d["count"] for d in fdiff if d["vs"] == "p0_5"),
@@ -435,8 +446,8 @@ def main(out: pathlib.Path = RESULTS) -> dict:
     for label, res in results.items():
         s = res["summary"]
         # Sequential criterion (one render at a time, the agent-loop use). Parallel renders are reported
-        # next to it, not folded in: under 8 parallel engines every Servo mode, the 200 ms baseline
-        # included, sometimes captures before fonts/hydration finish (see docs/p0_6-teardown.md).
+        # next to it, not folded in: under 8 parallel engines most Servo modes, the 200 ms baseline
+        # included, sometimes produce other findings; the cause is not isolated (see docs/p0_6-teardown.md).
         s["seq_identical"] = (s["engine"] == "servo" and s["not_ok"] == 0 and s["case_diffs_vs_p0_5"] == 0
                               and s["finding_diffs_vs_p0_5"] == 0 and s["det_within_tolerance"] == s["det_cases"])
         for n in sorted({r["parallel"] for r in tput}):

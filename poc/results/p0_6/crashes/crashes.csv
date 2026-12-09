@@ -411,14 +411,14 @@ signal,8,3,ok,0,
 signal,9,3,ok,0,
 signal,10,3,ok,0,
 signal,11,3,ok,0,
-signal,12,0,crash,-11,servo-render exited with code -11: 
+signal,12,0,crash,-11,servo-render exited with code -11:
 signal,13,3,ok,0,
 signal,14,3,ok,0,
 signal,15,3,ok,0,
 signal,16,3,ok,0,
 signal,17,3,ok,0,
 signal,18,3,ok,0,
-signal,19,0,crash,-11,servo-render exited with code -11: 
+signal,19,0,crash,-11,servo-render exited with code -11:
 signal,20,3,ok,0,
 signal,21,3,ok,0,
 signal,22,3,ok,0,
@@ -437,7 +437,7 @@ signal,34,3,ok,0,
 signal,35,3,ok,0,
 signal,36,3,ok,0,
 signal,37,3,ok,0,
-signal,38,0,crash,-11,servo-render exited with code -11: 
+signal,38,0,crash,-11,servo-render exited with code -11:
 signal,39,3,ok,0,
 signal,40,3,ok,0,
 signal,41,3,ok,0,
@@ -478,7 +478,7 @@ signal,75,3,ok,0,
 signal,76,3,ok,0,
 signal,77,3,ok,0,
 signal,78,3,ok,0,
-signal,79,0,crash,-11,servo-render exited with code -11: 
+signal,79,0,crash,-11,servo-render exited with code -11:
 signal,80,3,ok,0,
 signal,81,3,ok,0,
 signal,82,3,ok,0,
@@ -529,7 +529,7 @@ signal,126,3,ok,0,
 signal,127,3,ok,0,
 signal,128,3,ok,0,
 signal,129,3,ok,0,
-signal,130,0,crash,-11,servo-render exited with code -11: 
+signal,130,0,crash,-11,servo-render exited with code -11:
 signal,131,3,ok,0,
 signal,132,3,ok,0,
 signal,133,3,ok,0,
@@ -656,7 +656,7 @@ deferred,53,3,ok,0,
 deferred,54,3,ok,0,
 deferred,55,3,ok,0,
 deferred,56,3,ok,0,
-deferred,57,0,crash,-11,servo-render exited with code -11: 
+deferred,57,0,crash,-11,servo-render exited with code -11:
 deferred,58,3,ok,0,
 deferred,59,3,ok,0,
 deferred,60,3,ok,0,

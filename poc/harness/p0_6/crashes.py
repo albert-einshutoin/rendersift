@@ -30,7 +30,7 @@ _ABS_PATH = re.compile(r"(?:/[^/\s:'\"]+)+/")
 
 def clean_error(text: str) -> str:
     """Error text safe to commit: panic messages carry absolute source paths; keep only the file name."""
-    return _ABS_PATH.sub("", str(text))[:200]
+    return _ABS_PATH.sub("", str(text))[:200].strip()
 
 
 def one_start(bench: ModeBench, mode: str, items: list[tuple], start: int, jobs: int) -> dict:
