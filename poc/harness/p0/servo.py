@@ -56,10 +56,17 @@ class ServoEngine:
         return json.loads(box[0])
 
     def render(self, job: dict) -> dict:
+        t_sent = time.perf_counter()
         self.proc.stdin.write(json.dumps(job) + "\n")
         self.proc.stdin.flush()
         timeout_s = job["timeout_ms"] / 1000 * 2 + RESULT_GRACE_S
-        return self._read_line(timeout_s)
+        res = self._read_line(timeout_s)
+        # servo-render times t_native_ms from when it picks up the job up to the native PNG being
+        # written; after that it still probes the page and tears the WebView down (~200 ms) before
+        # replying. Cold time stops at the PNG, as on the Chromium side.
+        if res.get("t_native_ms") is not None:
+            res["t_png_abs"] = t_sent + res["t_native_ms"] / 1000
+        return res
 
     def close(self):
         if self.proc.poll() is None:

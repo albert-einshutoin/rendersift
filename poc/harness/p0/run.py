@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--cold-runs", type=int, default=3)
     ap.add_argument("--warm-runs", type=int, default=10)
     ap.add_argument("--parallel", default="1,4,8")
+    ap.add_argument("--engines", default="servo,chromium")
     ap.add_argument("--pages", default="", help="comma-separated page ids (default: all)")
     ap.add_argument("--quick", action="store_true", help="2 pages, 1 cold run, 2 warm runs, parallel 1,4")
     ap.add_argument("--out", default=str(REPO / "poc/results"))
@@ -60,6 +61,7 @@ def main():
         wanted = set(args.pages.split(","))
         pages = [p for p in pages if p["id"] in wanted]
     phases = set(args.phases.split(","))
+    engines = set(args.engines.split(","))
     parallel = [int(n) for n in args.parallel.split(",")]
 
     out = pathlib.Path(args.out)
@@ -93,17 +95,18 @@ def main():
     with Servers() as servers:
         bench = Bench(servers, pages, manifest["viewports"], work, out)
         print(f"{len(bench.cases)} cases; PNGs under {work}", flush=True)
-        if "cold" in phases:
-            print("[servo] cold", flush=True)
-            bench.servo_cold(args.cold_runs)
-        if "warm" in phases:
-            print("[servo] warm", flush=True)
-            bench.servo_warm(args.warm_runs)
-        if "throughput" in phases:
-            for n in parallel:
-                print(f"[servo] throughput x{n}", flush=True)
-                bench.servo_throughput(n)
-        chromium_version = asyncio.run(chromium_phases(bench))
+        if "servo" in engines:
+            if "cold" in phases:
+                print("[servo] cold", flush=True)
+                bench.servo_cold(args.cold_runs)
+            if "warm" in phases:
+                print("[servo] warm", flush=True)
+                bench.servo_warm(args.warm_runs)
+            if "throughput" in phases:
+                for n in parallel:
+                    print(f"[servo] throughput x{n}", flush=True)
+                    bench.servo_throughput(n)
+        chromium_version = asyncio.run(chromium_phases(bench)) if "chromium" in engines else "not run"
 
     env = environment(chromium_version)
     env.update(run_id=stamp, work_dir=portable(work), bench_wall_s=round(time.perf_counter() - started, 1),
@@ -113,7 +116,8 @@ def main():
     print("[analyze]", flush=True)
     # Only the canonical run publishes images into docs/; ad-hoc runs keep theirs next to the CSV.
     canonical = out.resolve() == (REPO / "poc/results").resolve()
-    analyze.main(out, work, REPO / "docs/p0-assets" if canonical else out / "assets")
+    analyze.main(out, work, REPO / "docs/p0-assets" if canonical else out / "assets",
+                 REPO / "docs/p0-feasibility.md" if canonical else None)
     print(f"done in {time.perf_counter() - started:.0f}s -> {out}", flush=True)
 
 

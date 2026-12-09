@@ -50,6 +50,7 @@ async def render(browser: Browser, job: dict) -> dict:
         await page.goto(job["url"], wait_until="load", timeout=timeout)
         result["load_complete"] = True
         await page.screenshot(path=job["out_native"], timeout=timeout)
+        result["t_png_abs"] = time.perf_counter()  # cold time stops here, not after the probes below
         result["t_native_ms"] = ms_since(t0)
         result["marker_at_native"] = await page.evaluate("window.__p0Ready === true")
         if job.get("out_settled"):

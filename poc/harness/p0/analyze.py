@@ -10,7 +10,7 @@ from collections import defaultdict
 
 from . import WORK_ROOT, assets
 from .metrics import compare, file_sha, is_blank, load_rgb, pixel_sha
-from .summary import summarize, to_markdown
+from .summary import summarize, sync_doc, to_markdown
 
 DIFF_LIMIT = 0.02
 ENGINES = ("servo", "chromium")
@@ -51,8 +51,8 @@ def load(out: pathlib.Path, work: pathlib.Path):
     return rows, tput
 
 
-def engine_case(rows: list[dict]) -> dict:
-    """Aggregate one engine's rows for one case."""
+def engine_case(rows: list[dict], n_warm: int) -> dict:
+    """Aggregate one engine's rows for one case. n_warm is the number of warm runs the run asked for."""
     warm = sorted((r for r in rows if r["phase"] == "warm"), key=lambda r: int(r["run"]))
     cold = [r for r in rows if r["phase"] == "cold"]
     ok = [r for r in warm if r["status"] == "ok"]
@@ -74,7 +74,10 @@ def engine_case(rows: list[dict]) -> dict:
         image=base, distinct=len(hashes), det_max_diff=max_diff,
         # Separates a first-load-in-this-engine effect (cache warm-up) from ongoing nondeterminism.
         distinct_after_first=len({pixel_sha(load_rgb(r["png_settled"])) for r in ok[1:]}),
-        deterministic=bool(ok) and len(hashes) == 1 and len({file_sha(r["png_settled"]) for r in ok}) == 1,
+        # Deterministic = all n_warm warm runs completed AND their settled PNGs have one pixel hash AND one
+        # file hash. A case with any failed or missing warm run is not deterministic.
+        deterministic=n_warm > 0 and len(warm) == n_warm and len(ok) == n_warm and len(hashes) == 1
+        and len({file_sha(r["png_settled"]) for r in ok}) == 1,
         ready_wrong=wrong, marker_missing=missing,
         cold_failed=f"{sum(r['status'] != 'ok' for r in cold)}/{len(cold)}",
         warm_native=med([num(r["t_native_ms"]) for r in ok]), warm_settled=med([num(r["t_settled_ms"]) for r in ok]),
@@ -104,14 +107,14 @@ def mb(v):
     return round(v / 2**20, 1) if v else None
 
 
-def build_cases(rows: list[dict], assets_dir: pathlib.Path) -> list[dict]:
+def build_cases(rows: list[dict], assets_dir: pathlib.Path, n_warm: int) -> list[dict]:
     by_case = defaultdict(lambda: defaultdict(list))
     for r in rows:
         by_case[r["case"]][r["engine"]].append(r)
     cases = []
     for case, per_engine in by_case.items():
         any_row = next(iter(per_engine.values()))[0]
-        agg = {e: engine_case(per_engine.get(e, [])) for e in ENGINES}
+        agg = {e: engine_case(per_engine.get(e, []), n_warm) for e in ENGINES}
         blank = {e: agg[e]["image"] is not None and is_blank(agg[e]["image"]) for e in ENGINES}
         row = {"case": case, "page": any_row["page"], "category": any_row["category"], "viewport": any_row["viewport"]}
         for e in ENGINES:
@@ -139,17 +142,36 @@ def build_cases(rows: list[dict], assets_dir: pathlib.Path) -> list[dict]:
     return sorted(cases, key=lambda c: (c["page"], c["viewport"]))
 
 
-def main(out: pathlib.Path, work: pathlib.Path | None, assets_dir: pathlib.Path):
+def main(out: pathlib.Path, work: pathlib.Path | None, assets_dir: pathlib.Path, doc: pathlib.Path | None = None):
+    """doc: a markdown report whose <!-- p0:NAME --> blocks are regenerated from this result set."""
     rows, tput = load(out, work or run_dir(out))
+    env_file = out / "environment.json"
+    env = json.loads(env_file.read_text()) if env_file.exists() else {}
+    ann_file = out / "annotations.json"
+    annotations = json.loads(ann_file.read_text()) if ann_file.exists() else {}
     for stale in assets_dir.glob("*.jpg"):  # never mix images from an earlier run
         stale.unlink()
-    cases = build_cases(rows, assets_dir)
+    n_warm = int(env.get("warm_runs") or 0)
+    cases = build_cases(rows, assets_dir, n_warm)
     with (out / "cases.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, CASE_FIELDS)
         w.writeheader()
         w.writerows(cases)
-    env_file = out / "environment.json"
-    env = json.loads(env_file.read_text()) if env_file.exists() else {}
-    summary = summarize(cases, rows, tput, med(env.get("playwright_driver_start_ms") or []))
+    summary = summarize(cases, rows, tput, med(env.get("playwright_driver_start_ms") or []),
+                        n_warm=n_warm, cold_runs=int(env.get("cold_runs") or 0), annotations=annotations)
     (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     (out / "summary.md").write_text(to_markdown(summary, cases))
+    if doc is not None:
+        sync_doc(doc, summary)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    from . import REPO
+    ap = argparse.ArgumentParser(description="Re-analyze a result set (PNGs from $P0_RUN_DIR or $P0_CACHE/runs/<run_id>).")
+    ap.add_argument("--out", default=str(REPO / "poc/results"))
+    ap.add_argument("--assets", default=str(REPO / "docs/p0-assets"))
+    ap.add_argument("--doc", default=str(REPO / "docs/p0-feasibility.md"), help="'' to skip the doc sync")
+    a = ap.parse_args()
+    main(pathlib.Path(a.out), None, pathlib.Path(a.assets), pathlib.Path(a.doc) if a.doc else None)

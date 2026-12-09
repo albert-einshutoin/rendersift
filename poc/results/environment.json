@@ -28,14 +28,16 @@
  ],
  "pages": 24,
  "playwright_driver_start_ms": [
-  334.6,
-  126.5,
-  124.2,
-  126.5,
-  124.5,
-  129.8,
-  127.6,
-  123.3,
-  125.4
- ]
+  301.9,
+  127.9,
+  129.2,
+  130.7,
+  128.0,
+  127.8,
+  127.4,
+  122.9,
+  132.1
+ ],
+ "cold_rerun_id": "20261209-131414",
+ "cold_rerun_note": "Cold rows (both engines) and playwright_driver_start_ms come from run cold_rerun_id: cold time now stops when the native PNG is written; t_cold_total_ms keeps engine start -> engine returned. Their PNGs were copied into this run_id's dir."
 }

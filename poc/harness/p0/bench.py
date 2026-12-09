@@ -18,7 +18,7 @@ from .servo import ServoEngine, ServoProcessError
 TIMEOUT_MS = 15000
 SETTLE_MS = 300
 RUN_FIELDS = ["engine", "phase", "parallel", "case", "page", "category", "viewport", "run", "status", "error",
-              "t_cold_ms", "t_native_ms", "t_settled_ms", "peak_rss_bytes", "marker_at_native", "marker_seen",
+              "t_cold_ms", "t_cold_total_ms", "t_native_ms", "t_settled_ms", "peak_rss_bytes", "marker_at_native", "marker_seen",
               "js_errors", "console_errors", "png_native", "png_settled"]
 THROUGHPUT_FIELDS = ["engine", "parallel", "renders", "failures", "wall_s", "pages_per_min", "peak_rss_bytes"]
 SELF = psutil.Process()
@@ -63,13 +63,19 @@ class Bench:
                 "out_settled": str(d / f"{run}-settled.png") if settled else None,
                 "timeout_ms": TIMEOUT_MS, "settle_ms": SETTLE_MS}
 
-    def record(self, engine, phase, page, w, h, run, job, res, *, t_cold=None, rss=None, parallel=1):
+    def record(self, engine, phase, page, w, h, run, job, res, *, t0=None, t_end=None, rss=None, parallel=1):
+        """Cold runs: t_cold_ms = engine start -> native PNG written; t_cold_total_ms = until the engine
+        returned (includes post-PNG probes, and on Chromium the context close)."""
+        t_png = res.get("t_png_abs")
+        t_cold = (t_png - t0) * 1000 if t0 is not None and t_png is not None and res.get("status") == "ok" else None
+        t_total = (t_end - t0) * 1000 if t0 is not None and t_end is not None else None
         ok = res.get("status") == "ok"
         self.runs.add({
             "engine": engine, "phase": phase, "parallel": parallel, "case": f"{page['id']}@{w}x{h}",
             "page": page["id"], "category": page["category"], "viewport": f"{w}x{h}", "run": run,
             "status": res.get("status"), "error": res.get("error") or "",
             "t_cold_ms": f"{t_cold:.1f}" if t_cold is not None else "",
+            "t_cold_total_ms": f"{t_total:.1f}" if t_total is not None else "",
             "t_native_ms": _f(res.get("t_native_ms")), "t_settled_ms": _f(res.get("t_settled_ms")),
             "peak_rss_bytes": rss or "", "marker_at_native": res.get("marker_at_native"),
             "marker_seen": res.get("marker_seen"),
@@ -90,14 +96,15 @@ class Bench:
                 job = self.job("servo", "cold", page, w, h, run, settled=False)
                 with sampler(is_servo) as s:
                     t0 = time.perf_counter()
+                    t_end = None
                     try:
                         eng = ServoEngine()
                         res = eng.render(job)
-                        t_cold = (time.perf_counter() - t0) * 1000
+                        t_end = time.perf_counter()
                         eng.close()
                     except ServoProcessError as e:
-                        res, t_cold = {"status": "crash", "error": str(e)}, None
-                self.record("servo", "cold", page, w, h, run, job, res, t_cold=t_cold, rss=s.peak)
+                        res = {"status": "crash", "error": str(e)}
+                self.record("servo", "cold", page, w, h, run, job, res, t0=t0, t_end=t_end, rss=s.peak)
 
     def servo_warm(self, runs: int):
         eng = ServoEngine()
@@ -157,9 +164,9 @@ class Bench:
                     t0 = time.perf_counter()
                     browser = await session.launch()
                     res = await chromium.render(browser, job)
-                    t_cold = (time.perf_counter() - t0) * 1000
+                    t_end = time.perf_counter()
                     await browser.close()
-                self.record("chromium", "cold", page, w, h, run, job, res, t_cold=t_cold, rss=s.peak)
+                self.record("chromium", "cold", page, w, h, run, job, res, t0=t0, t_end=t_end, rss=s.peak)
 
     async def chromium_warm(self, session: chromium.ChromiumSession, runs: int):
         browser = await session.launch()
