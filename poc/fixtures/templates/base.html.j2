@@ -1,0 +1,5 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>{% block title %}{% endblock %} · Fieldnotes Admin</title>
+<link rel="stylesheet" href="/templates/admin.css"></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main>{% with messages = flash %}{% if messages %}<div class="flash">{{ messages }}</div>{% endif %}{% endwith %}
+{% block body %}{% endblock %}</main>
+<footer class="site">Rendered by the server at {{ rendered_at }} · request {{ request_id }}</footer></body></html>

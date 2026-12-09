@@ -1,0 +1,106 @@
+{
+ "items": [
+  {
+   "id": 1,
+   "name": "Field notebook",
+   "vendor": "Atelier Mori",
+   "price": 8.0,
+   "image": "/img/tile-0.jpg",
+   "tags": [
+    "new"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Mechanical pencil",
+   "vendor": "North & Pine",
+   "price": 37.37,
+   "image": "/img/tile-1.webp",
+   "tags": []
+  },
+  {
+   "id": 3,
+   "name": "Canvas tote",
+   "vendor": "Kobo Works",
+   "price": 66.74,
+   "image": "/img/tile-2.jpg",
+   "tags": []
+  },
+  {
+   "id": 4,
+   "name": "Desk lamp",
+   "vendor": "Studio Ilse",
+   "price": 96.11,
+   "image": "/img/tile-3.webp",
+   "tags": []
+  },
+  {
+   "id": 5,
+   "name": "Ceramic mug",
+   "vendor": "Atelier Mori",
+   "price": 125.48,
+   "image": "/img/tile-4.jpg",
+   "tags": []
+  },
+  {
+   "id": 6,
+   "name": "Linen apron",
+   "vendor": "North & Pine",
+   "price": 14.85,
+   "image": "/img/tile-5.webp",
+   "tags": [
+    "new"
+   ]
+  },
+  {
+   "id": 7,
+   "name": "Brass ruler",
+   "vendor": "Kobo Works",
+   "price": 44.22,
+   "image": "/img/tile-0.jpg",
+   "tags": []
+  },
+  {
+   "id": 8,
+   "name": "Cork board",
+   "vendor": "Studio Ilse",
+   "price": 73.59,
+   "image": "/img/tile-1.webp",
+   "tags": []
+  },
+  {
+   "id": 9,
+   "name": "Wool throw",
+   "vendor": "Atelier Mori",
+   "price": 102.96,
+   "image": "/img/tile-2.jpg",
+   "tags": []
+  },
+  {
+   "id": 10,
+   "name": "Ink set",
+   "vendor": "North & Pine",
+   "price": 132.33,
+   "image": "/img/tile-3.webp",
+   "tags": []
+  },
+  {
+   "id": 11,
+   "name": "Card wallet",
+   "vendor": "Kobo Works",
+   "price": 21.7,
+   "image": "/img/tile-4.jpg",
+   "tags": [
+    "new"
+   ]
+  },
+  {
+   "id": 12,
+   "name": "Plant pot",
+   "vendor": "Studio Ilse",
+   "price": 51.07,
+   "image": "/img/tile-5.webp",
+   "tags": []
+  }
+ ]
+}

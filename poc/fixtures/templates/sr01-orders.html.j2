@@ -1,0 +1,7 @@
+{% extends "base.html.j2" %}{% block title %}Orders{% endblock %}
+{% block body %}<h1>Orders <small class="muted">({{ orders|length }} of {{ total }})</small></h1>
+<nav class="filters" aria-label="Status">{% for f in filters %}<a href="#" class="{{ 'on' if f == active else '' }}">{{ f|capitalize }}</a>{% endfor %}</nav>
+<table class="orders"><thead><tr><th>#</th><th>Customer</th><th class="hide-sm">Placed</th><th>Status</th><th class="num">Total</th></tr></thead><tbody>
+{% for o in orders %}<tr><td>{{ o.id }}</td><td>{{ o.customer }}{% if o.note %} <small class="muted">— {{ o.note }}</small>{% endif %}</td><td class="hide-sm">{{ o.placed }}</td><td><span class="st st-{{ o.status }}">{{ o.status }}</span></td><td class="num">{{ "%.2f"|format(o.total) }} {{ o.currency }}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th colspan="3" class="hide-sm">Page total</th><th></th><th class="num">{{ "%.2f"|format(orders|sum(attribute='total')) }}</th></tr></tfoot></table>
+<div class="pager">{% for p in range(1, 6) %}<span class="{{ 'cur' if p == 2 else '' }}">{{ p }}</span>{% endfor %}<span>…</span><span>18</span></div>{% endblock %}

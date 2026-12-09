@@ -1,0 +1,9 @@
+.release { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.release h2 { margin: 0 0 .25rem; } .release ul { margin: .5rem 0 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 1rem; }
+.seg button { font: inherit; border: 0; background: #fff; padding: .4rem .9rem; } .seg button.on { background: var(--ink); color: #fff; }
+.hydr { font-size: .8rem; padding: .15rem .5rem; border-radius: 4px; background: #fff3d6; } .hydr.yes { background: #e6f2e7; }
+.inc { display: grid; grid-template-columns: 7rem 1fr; gap: 1rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.sev { font-weight: 700; } .sev-1 { color: var(--accent); } .sev-2 { color: var(--warn); } .sev-3 { color: var(--muted); }
+.fallback { height: 10rem; border-radius: 10px; background: #eee8da; }
+@media (max-width: 600px) { .inc { grid-template-columns: 1fr; gap: .2rem; } }

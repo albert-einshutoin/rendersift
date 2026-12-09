@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Sticky + responsive</title>
+<style>
+:root { --cols: 3; }
+header.site { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(6px); background: rgb(255 255 255 / .85); }
+.wrap { display: grid; grid-template-columns: 13rem 1fr; gap: 2rem; }
+.toc { position: sticky; top: 4rem; align-self: start; font-size: .85rem; border-left: 2px solid var(--line); padding-left: 1rem; }
+.toc a { display: block; color: var(--muted); text-decoration: none; padding: .15rem 0; }
+.toc a.active { color: var(--accent); font-weight: 600; }
+.scroller { height: 15rem; overflow: auto; border: 1px solid var(--line); background: #fff; border-radius: var(--radius); }
+.scroller table { border-collapse: separate; border-spacing: 0; font-size: .8rem; }
+.scroller th, .scroller td { padding: .4rem .8rem; border-bottom: 1px solid var(--line); white-space: nowrap; background: #fff; }
+.scroller thead th { position: sticky; top: 0; background: #f4efe2; z-index: 2; }
+.scroller th:first-child, .scroller td:first-child { position: sticky; left: 0; z-index: 1; background: #faf6ec; box-shadow: 1px 0 0 var(--line); }
+.scroller thead th:first-child { z-index: 3; }
+.cards { container-type: inline-size; }
+.cardgrid { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 1rem; }
+.cardgrid article { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
+@container (max-width: 34rem) { .cardgrid { grid-template-columns: 1fr; } .cardgrid article { display: flex; gap: .75rem; align-items: center; } }
+.badge-mq::after { content: 'desktop layout'; }
+@media (max-width: 900px) { :root { --cols: 2; } .badge-mq::after { content: 'tablet layout'; } }
+@media (max-width: 600px) { .wrap { grid-template-columns: 1fr; } .toc { position: static; display: flex; gap: .75rem; overflow-x: auto; border: 0; padding: 0; } .badge-mq::after { content: 'phone layout'; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+@media (orientation: portrait) { .orient::after { content: ' · portrait'; } }
+@media (orientation: landscape) { .orient::after { content: ' · landscape'; } }
+.thumb { width: 3rem; height: 3rem; border-radius: 6px; background: linear-gradient(135deg, #b4441f, #1f5fb4); flex: none; }
+section { scroll-margin-top: 4rem; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>API reference <span class="tag badge-mq"></span><span class="tag orient"></span></h1>
+<div class="wrap"><nav class="toc" aria-label="On this page"><a href="#a">Overview</a><a class="active" href="#b">Endpoints</a><a href="#c">Limits</a><a href="#d">Errors</a></nav>
+<div><section id="a"><h2>Overview</h2><p>The capture API renders a URL at a viewport and returns a PNG plus metadata. Requests are idempotent for identical inputs.</p></section>
+<section id="b"><h2>Endpoints</h2><div class="scroller" id="sc"><table><thead><tr><th>Endpoint</th><th>Method</th><th>Auth</th><th>Rate limit</th><th>Timeout</th><th>Payload</th><th>Since</th><th>Notes</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="c" class="cards"><h2>Limits</h2><div class="cardgrid"><article><div class="thumb"></div><div><strong>Viewport</strong><br><small>Up to 3840×2160</small></div></article><article><div class="thumb"></div><div><strong>Timeout</strong><br><small>60 s per render</small></div></article><article><div class="thumb"></div><div><strong>Concurrency</strong><br><small>8 per token</small></div></article></div></section>
+<section id="d"><h2>Errors</h2><p>Errors use standard status codes with a JSON body describing the failure, a machine-readable code and a hint.</p><p style="height:30rem">(intentionally tall section)</p></section></div></div></main>
+<script>
+var rows = '';
+var eps = ['/v1/capture','/v1/diff','/v1/verify','/v1/jobs','/v1/jobs/:id','/v1/baselines','/v1/baselines/:id','/v1/projects','/v1/tokens','/v1/usage','/v1/health','/v1/webhooks'];
+for (var i = 0; i < eps.length; i++) rows += '<tr><th>' + eps[i] + '</th><td>' + (i % 3 ? 'GET' : 'POST') + '</td><td>Bearer</td><td>' + (60 * (i + 1)) + '/min</td><td>' + (10 + i) + ' s</td><td>JSON</td><td>v1.' + i + '</td><td>Stable</td></tr>';
+document.getElementById('rows').innerHTML = rows;
+window.__p0WhenLoaded().then(function () {
+  var sc = document.getElementById('sc'); sc.scrollTop = 120; sc.scrollLeft = 140;
+  window.scrollTo(0, 260);
+  window.__p0MarkReady();
+});
+</script></body></html>

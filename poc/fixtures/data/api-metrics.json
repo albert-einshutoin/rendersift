@@ -1,0 +1,196 @@
+{
+ "kpis": [
+  {
+   "label": "Renders (7d)",
+   "value": "184,220",
+   "delta": 12.4
+  },
+  {
+   "label": "Median render",
+   "value": "412 ms",
+   "delta": -8.1
+  },
+  {
+   "label": "Diff rate",
+   "value": "3.7%",
+   "delta": 0.6
+  },
+  {
+   "label": "Failed captures",
+   "value": "29",
+   "delta": -31.0
+  }
+ ],
+ "series": [
+  {
+   "d": 0,
+   "v": 800
+  },
+  {
+   "d": 1,
+   "v": 957
+  },
+  {
+   "d": 2,
+   "v": 1104
+  },
+  {
+   "d": 3,
+   "v": 1139
+  },
+  {
+   "d": 4,
+   "v": 1238
+  },
+  {
+   "d": 5,
+   "v": 1214
+  },
+  {
+   "d": 6,
+   "v": 1247
+  },
+  {
+   "d": 7,
+   "v": 1250
+  },
+  {
+   "d": 8,
+   "v": 1139
+  },
+  {
+   "d": 9,
+   "v": 1103
+  },
+  {
+   "d": 10,
+   "v": 973
+  },
+  {
+   "d": 11,
+   "v": 939
+  },
+  {
+   "d": 12,
+   "v": 921
+  },
+  {
+   "d": 13,
+   "v": 838
+  },
+  {
+   "d": 14,
+   "v": 876
+  },
+  {
+   "d": 15,
+   "v": 857
+  },
+  {
+   "d": 16,
+   "v": 960
+  },
+  {
+   "d": 17,
+   "v": 1090
+  },
+  {
+   "d": 18,
+   "v": 1148
+  },
+  {
+   "d": 19,
+   "v": 1306
+  },
+  {
+   "d": 20,
+   "v": 1372
+  },
+  {
+   "d": 21,
+   "v": 1516
+  },
+  {
+   "d": 22,
+   "v": 1548
+  },
+  {
+   "d": 23,
+   "v": 1642
+  },
+  {
+   "d": 24,
+   "v": 1703
+  },
+  {
+   "d": 25,
+   "v": 1641
+  },
+  {
+   "d": 26,
+   "v": 1640
+  },
+  {
+   "d": 27,
+   "v": 1527
+  },
+  {
+   "d": 28,
+   "v": 1489
+  },
+  {
+   "d": 29,
+   "v": 1449
+  }
+ ],
+ "projects": [
+  {
+   "name": "storefront",
+   "renders": 1200,
+   "diff": 0.0,
+   "owner": "platform"
+  },
+  {
+   "name": "admin-console",
+   "renders": 9119,
+   "diff": 0.013,
+   "owner": "web"
+  },
+  {
+   "name": "marketing-site",
+   "renders": 17038,
+   "diff": 0.026,
+   "owner": "growth"
+  },
+  {
+   "name": "docs-portal",
+   "renders": 24957,
+   "diff": 0.039,
+   "owner": "docs"
+  },
+  {
+   "name": "checkout",
+   "renders": 6876,
+   "diff": 0.012,
+   "owner": "mobile-web"
+  },
+  {
+   "name": "help-center",
+   "renders": 14795,
+   "diff": 0.025,
+   "owner": "billing"
+  },
+  {
+   "name": "status-page",
+   "renders": 22714,
+   "diff": 0.038,
+   "owner": "search"
+  },
+  {
+   "name": "design-system",
+   "renders": 4633,
+   "diff": 0.011,
+   "owner": "platform"
+  }
+ ]
+}

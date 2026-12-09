@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Web fonts + custom properties</title>
+<style>
+:root { --hue: 18; --brand: hsl(var(--hue) 70% 41%); --brand-soft: color-mix(in srgb, var(--brand) 15%, white); --step-0: clamp(1rem, .95rem + .25vw, 1.125rem); --step-3: clamp(1.8rem, 1.2rem + 2.6vw, 3.4rem); }
+body { font-size: var(--step-0); }
+.hero { padding: 2rem; border-radius: 16px; background: radial-gradient(circle at 85% 20%, var(--brand-soft), transparent 40%), linear-gradient(160deg, #fff, #f3ead6); border: 1px solid var(--line); }
+.hero h1 { font: 700 var(--step-3)/1.05 'Playfair Display', serif; text-wrap: balance; margin: 0 0 .5rem; }
+.weights { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; margin-top: 1.5rem; }
+.weights div { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: .75rem; font-family: Inter; font-size: 1.5rem; }
+.weights small { display: block; font: 400 .7rem var(--mono); color: var(--muted); }
+.var-axis { font-family: Inter; font-size: 2.5rem; font-variation-settings: 'wght' 850; letter-spacing: -.03em; }
+.mono-block { font-family: 'JetBrains Mono'; font-feature-settings: 'calt' 1, 'liga' 1; background: #fff; padding: 1rem; border-radius: 8px; border: 1px solid var(--line); }
+.serif-it { font: italic 400 1.4rem 'Source Serif 4'; }
+.ja { font-family: 'Noto Sans JP', sans-serif; font-size: 1.3rem; }
+.ja b { font-weight: 700; }
+.swatches { display: flex; gap: .5rem; margin-top: 1rem; }
+.swatches span { width: 3rem; height: 3rem; border-radius: 50%; }
+.swatches span:nth-child(1) { background: oklch(65% 0.2 30); } .swatches span:nth-child(2) { background: oklch(70% 0.15 140); } .swatches span:nth-child(3) { background: oklch(60% 0.18 260); } .swatches span:nth-child(4) { background: color-mix(in oklch, var(--brand), #1f5fb4); }
+.nest { & p { margin: .25rem 0; } & .x { color: var(--brand); font-weight: 700; } }
+.lh { line-height: 1lh; } 
+.logical { margin-inline-start: 2rem; padding-block: .5rem; border-inline-start: 4px solid var(--brand); padding-inline-start: 1rem; }
+.fallback-font { font-family: 'Definitely Not Installed', 'Source Serif 4', serif; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><div class="hero"><h1>Variable type, measured to the pixel</h1><p class="serif-it">Fonts load after first paint here — a classic place where a screenshot can be taken too early.</p></div>
+<div class="weights"><div style="font-weight:200">Aa 200<small>Inter wght 200</small></div><div style="font-weight:400">Aa 400<small>Inter wght 400</small></div><div style="font-weight:600">Aa 600<small>Inter wght 600</small></div><div style="font-weight:800">Aa 800<small>Inter wght 800</small></div><div style="font-style:italic;font-weight:500">Aa it<small>Inter italic</small></div></div>
+<p class="var-axis">font-variation-settings</p>
+<pre class="mono-block">=&gt; != === &lt;= &gt;= -&gt; |&gt; :: www &amp;&amp; ||  // ligatures</pre>
+<p class="ja">ウェブフォントの<b>読み込み</b>が終わる前に撮影すると、文字の形が変わります。</p>
+<div class="swatches"><span></span><span></span><span></span><span></span></div>
+<div class="nest"><p>CSS nesting: <span class="x">this should be brand-colored</span>.</p></div>
+<p class="logical">Logical properties: margin-inline-start, padding-block, border-inline-start.</p>
+<p class="fallback-font">Falls back past a missing family to Source Serif 4.</p>
+</main>
+<script>
+// Late font: load Playfair via the FontFace API after first paint, like many design systems do.
+setTimeout(function () {
+  var late = document.createElement('style');
+  late.textContent = ".hero h1 { letter-spacing: -0.01em; }";
+  document.head.appendChild(late);
+  if (window.FontFace && document.fonts && document.fonts.add) {
+    var ff = new FontFace('Playfair Late', 'url(/fonts/playfair-display-latin-700-normal.woff2)', { weight: '700' });
+    document.fonts.add(ff);
+    ff.load().then(function () {
+      document.querySelector('.hero h1').style.fontFamily = "'Playfair Late', serif";
+      window.__p0MarkReady();
+    }, function (e) { window.__p0Errors.push('FontFace load failed: ' + e); window.__p0MarkReady(); });
+  } else {
+    window.__p0Errors.push('FontFace API unavailable');
+    window.__p0MarkReady();
+  }
+}, 150);
+</script></body></html>

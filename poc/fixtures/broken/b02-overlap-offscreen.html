@@ -1,0 +1,19 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Profile (overlap bug)</title>
+<style>
+.card { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1.5rem; height: 9rem; }
+.avatar { position: absolute; top: 1rem; left: 1rem; width: 72px; height: 72px; border-radius: 50%; }
+.card h2 { margin: 0; } /* bug: no padding-left for the avatar, so text sits under it */
+.badge { position: absolute; top: -12px; right: 2rem; background: var(--accent); color: #fff; padding: .2rem .6rem; border-radius: 999px; font-size: .8rem; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: -2.5rem; gap: .5rem; } /* bug: negative margin pulls stats into the card */
+.stats div { background: #f1ead9; padding: .8rem; border-radius: 8px; font-weight: 600; }
+.toast { position: fixed; right: -180px; bottom: 24px; width: 320px; background: var(--ink); color: #fff; padding: 1rem; border-radius: 8px; } /* bug: half off-screen */
+.cta { position: absolute; left: 1300px; top: 220px; background: var(--ok); color: #fff; padding: .6rem 1rem; border-radius: 6px; } /* bug: off-screen on every viewport */
+.z1 { position: relative; z-index: 2; margin-top: 1rem; background: rgba(180,68,31,.85); color: #fff; padding: 1rem; width: 60%; }
+.z2 { position: relative; z-index: 1; margin-top: -2.2rem; margin-left: 25%; background: rgba(31,95,180,.85); color: #fff; padding: 1rem; width: 60%; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><div class="card"><img class="avatar" src="/img/avatar.png" width="72" height="72" alt=""><span class="badge">Pro</span>
+<h2>Kana Morimoto</h2><p>Staff engineer · Rendering infra · Joined 2021</p></div>
+<div class="stats"><div>128 PRs</div><div>412 reviews</div><div>9 incidents</div></div>
+<div class="z1">Notification banner: your trial ends in 3 days.</div><div class="z2">Cookie notice: we use only essential cookies.</div>
+<a class="cta" href="#">Upgrade now</a><div class="toast">Saved. Changes will sync in a few seconds.</div>
+</main></body></html>

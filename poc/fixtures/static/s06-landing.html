@@ -1,0 +1,26 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Landing</title>
+<style>
+body { background: #f6f1e5; }
+.hero { padding: 4rem 1.5rem 3rem; text-align: left; max-width: 72rem; margin: 0 auto; position: relative; }
+.hero h1 { font: 700 clamp(2.2rem, 1rem + 4vw, 4.2rem)/1.05 'Playfair Display', serif; max-width: 14ch; margin: 0 0 1rem; }
+.hero p { font-size: 1.15rem; max-width: 36rem; color: var(--muted); }
+.cta { display: inline-block; margin-top: 1rem; padding: .85rem 1.4rem; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; border-radius: 3px; box-shadow: 4px 4px 0 var(--ink); }
+.cta.alt { background: transparent; color: var(--ink); box-shadow: none; border: 2px solid var(--ink); margin-left: .5rem; }
+.stamp { position: absolute; right: 2rem; top: 3rem; width: 9rem; height: 9rem; border-radius: 50%; border: 2px dashed var(--accent); display: grid; place-items: center; transform: rotate(-12deg); font: 700 .8rem/1.2 var(--mono); text-align: center; color: var(--accent); text-transform: uppercase; }
+.features { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem; overflow: hidden; }
+.feature { float: left; width: 31%; margin-right: 3.5%; background: #fff; padding: 1.25rem; border-radius: 2px; border-top: 4px solid var(--ink); box-shadow: 0 1px 0 var(--line), 0 12px 24px -12px rgb(29 27 22 / .25); }
+.feature:last-child { margin-right: 0; }
+.feature:nth-child(2) { border-top-color: var(--accent); transform: translateY(1.5rem); }
+.feature h3 { margin-top: 0; }
+.quote { clear: both; max-width: 52rem; margin: 4.5rem auto 2rem; padding: 2rem; background: var(--ink); color: #f6f1e5; font: italic 1.35rem/1.5 var(--serif); position: relative; }
+.quote::before { content: '“'; position: absolute; top: -2.2rem; left: 1rem; font: 700 6rem/1 'Playfair Display', serif; color: var(--accent); }
+.logos { display: table; width: 100%; max-width: 60rem; margin: 2rem auto; table-layout: fixed; }
+.logos span { display: table-cell; text-align: center; font: 700 1rem var(--mono); color: #a59c86; letter-spacing: .1em; }
+.banner { background: repeating-linear-gradient(45deg, #ffd96b 0 14px, #1d1b16 14px 28px); height: 10px; }
+@media (max-width: 600px) { .stamp { display: none; } .feature { float: none; width: auto; margin: 0 0 1rem; } .feature:nth-child(2) { transform: none; } .logos { display: block; } .logos span { display: inline-block; width: 49%; padding: .4rem 0; } }
+</style></head><body><div class="banner"></div><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<section class="hero"><h1>Ship the UI you meant to ship.</h1><p>Visual checks that run on every commit, without a browser farm. Capture, compare and explain what changed — in seconds.</p><a class="cta" href="#">Start free</a><a class="cta alt" href="#">Read the docs</a><div class="stamp">No<br>credit card<br>needed</div></section>
+<section class="features"><div class="feature"><h3>Capture</h3><p>Render pages at any viewport, deterministically, on your own machine or in CI.</p></div><div class="feature"><h3>Compare</h3><p>Pixel and perceptual diffs, grouped into regions you can actually read.</p></div><div class="feature"><h3>Explain</h3><p>Overflow, overlap and off-screen elements, reported as structured data.</p></div></section>
+<blockquote class="quote">We replaced a fleet of browsers with one small binary and our review queue got shorter overnight.</blockquote>
+<div class="logos"><span>NORTHWIND</span><span>ACME</span><span>GLOBEX</span><span>INITECH</span></div>
+<footer class="site">Fieldnotes — fixture landing page.</footer></body></html>

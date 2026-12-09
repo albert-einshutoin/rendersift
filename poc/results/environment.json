@@ -1,0 +1,40 @@
+{
+ "date": "2026-12-09T03:27:16+00:00",
+ "cpu": "Apple M4",
+ "cores": 10,
+ "ram_bytes": 34359738368,
+ "os": "macOS 27.0 (26A428)",
+ "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+ "python": "3.14.5",
+ "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+ "node": "v24.22.1",
+ "servo_crate": "0.8.0",
+ "servo_bin": "/Volumes/Satechi/Developer/rendersift/.p0-cache/target/release/servo-render",
+ "playwright": "1.65.3",
+ "chromium": "159.0.8154.6",
+ "chromium_launch": {
+  "channel": "chromium",
+  "headless": true
+ },
+ "work_dir": "/Volumes/Satechi/Developer/rendersift/.p0-cache/runs/20261209-121159",
+ "bench_wall_s": 917.6,
+ "cold_runs": 3,
+ "warm_runs": 10,
+ "parallel": [
+  1,
+  4,
+  8
+ ],
+ "pages": 24,
+ "playwright_driver_start_ms": [
+  334.6,
+  126.5,
+  124.2,
+  126.5,
+  124.5,
+  129.8,
+  127.6,
+  123.3,
+  125.4
+ ]
+}

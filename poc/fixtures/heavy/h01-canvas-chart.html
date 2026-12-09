@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Canvas analytics</title>
+<style>
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1rem; }
+canvas { display: block; width: 100%; height: 22rem; }
+.row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-top: 1rem; }
+#donut { height: 14rem; } #spark { height: 4rem; }
+@media (max-width: 600px) { .row { grid-template-columns: 1fr; } canvas { height: 16rem; } }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Latency explorer</h1><p class="muted">20,000 samples drawn on a 2D canvas with an intro animation.</p>
+<div class="panel"><canvas id="main"></canvas></div>
+<div class="row"><div class="panel"><canvas id="spark"></canvas><p class="muted" id="stats">computing…</p></div><div class="panel"><canvas id="donut"></canvas></div></div></main>
+<script>
+(function () {
+  // Deterministic PRNG so both engines draw the same data.
+  var seed = 42; function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  var N = 20000, pts = new Float32Array(N * 2), sum = 0;
+  for (var i = 0; i < N; i++) { var x = i / N; var base = 80 + 40 * Math.sin(x * 12) + 25 * Math.sin(x * 47); var y = base + (rnd() < .02 ? 250 * rnd() : 18 * (rnd() - .5)); pts[2*i] = x; pts[2*i+1] = y; sum += y; }
+  document.getElementById('stats').textContent = 'mean ' + (sum / N).toFixed(1) + ' ms · p99 ' + (function(){ var a = []; for (var i=0;i<N;i++) a.push(pts[2*i+1]); a.sort(function(p,q){return p-q}); return a[Math.floor(N*.99)].toFixed(1); })() + ' ms';
+  function setup(c) { var r = c.getBoundingClientRect(); c.width = Math.round(r.width); c.height = Math.round(r.height); return c.getContext('2d'); }
+  var main = document.getElementById('main'), ctx = setup(main), W = main.width, H = main.height;
+  function drawMain(progress) {
+    ctx.clearRect(0, 0, W, H);
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff7ea'); g.addColorStop(1, '#ffffff'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#eee3cc'; ctx.lineWidth = 1; ctx.font = '11px Inter'; ctx.fillStyle = '#8a816f';
+    for (var k = 0; k <= 5; k++) { var yy = 20 + k * (H - 40) / 5; ctx.beginPath(); ctx.moveTo(40, yy); ctx.lineTo(W - 10, yy); ctx.stroke(); ctx.fillText(String(300 - k * 60), 8, yy + 4); }
+    var upto = Math.floor(N * progress);
+    ctx.fillStyle = 'rgba(31,95,180,.35)';
+    for (var i = 0; i < upto; i++) { var px = 40 + pts[2*i] * (W - 50), py = H - 20 - pts[2*i+1] / 300 * (H - 40); ctx.fillRect(px, py, 1.5, 1.5); }
+    ctx.strokeStyle = '#b4441f'; ctx.lineWidth = 2; ctx.beginPath();
+    for (var j = 0; j < upto; j += 200) { var mx = 40 + pts[2*j] * (W - 50), my = H - 20 - (80 + 40 * Math.sin(pts[2*j] * 12) + 25 * Math.sin(pts[2*j] * 47)) / 300 * (H - 40); j ? ctx.lineTo(mx, my) : ctx.moveTo(mx, my); }
+    ctx.stroke();
+    ctx.fillStyle = '#1d1b16'; ctx.font = '600 13px Inter'; ctx.fillText('p50 latency (ms)', 48, 16);
+  }
+  var d = document.getElementById('donut'), dc = setup(d), parts = [42, 23, 18, 11, 6], cols = ['#1f5fb4', '#b4441f', '#2f7d3b', '#b8860b', '#6b6457'];
+  var cx = d.width / 2, cy = d.height / 2, r = Math.min(cx, cy) - 10, a0 = -Math.PI / 2;
+  parts.forEach(function (p, i) { var a1 = a0 + p / 100 * Math.PI * 2; dc.beginPath(); dc.moveTo(cx, cy); dc.arc(cx, cy, r, a0, a1); dc.closePath(); dc.fillStyle = cols[i]; dc.fill(); a0 = a1; });
+  dc.globalCompositeOperation = 'destination-out'; dc.beginPath(); dc.arc(cx, cy, r * .58, 0, Math.PI * 2); dc.fill(); dc.globalCompositeOperation = 'source-over';
+  dc.fillStyle = '#1d1b16'; dc.font = '700 20px Inter'; dc.textAlign = 'center'; dc.fillText('42%', cx, cy + 7);
+  var s = document.getElementById('spark'), sc = setup(s); sc.strokeStyle = '#2f7d3b'; sc.lineWidth = 1.5; sc.beginPath();
+  for (var q = 0; q < 120; q++) { var sx = q / 119 * s.width, sy = s.height / 2 + Math.sin(q / 6) * s.height / 3 * Math.cos(q / 31); q ? sc.lineTo(sx, sy) : sc.moveTo(sx, sy); } sc.stroke();
+  // Intro animation: 600 ms, then a final static frame.
+  var t0 = null, DUR = 600;
+  function frame(t) { if (t0 === null) t0 = t; var p = Math.min(1, (t - t0) / DUR); drawMain(p); if (p < 1) requestAnimationFrame(frame); else window.__p0MarkReady(); }
+  window.__p0WhenLoaded().then(function () { requestAnimationFrame(frame); });
+})();
+</script></body></html>

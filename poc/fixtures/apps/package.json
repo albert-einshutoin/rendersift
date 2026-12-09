@@ -1,0 +1,8 @@
+{
+  "name": "p0-fixture-apps",
+  "private": true,
+  "workspaces": ["react", "vue", "next"],
+  "scripts": {
+    "build": "npm run build -w react && npm run build -w vue && npm run build -w next"
+  }
+}

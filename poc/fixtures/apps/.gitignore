@@ -1,0 +1,7 @@
+node_modules/
+next/.next/
+next/public/shared/
+next/public/fonts/
+next/public/img/
+react/dist/
+vue/dist/

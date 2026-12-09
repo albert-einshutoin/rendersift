@@ -1,0 +1,37 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Flex layouts</title>
+<style>
+.toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.toolbar .spacer { flex: 1 1 auto; }
+.chip { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .7rem; border-radius: 999px; border: 1px solid var(--line); font-size: .8rem; background: #faf7ef; }
+.chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pricing { display: flex; gap: 1rem; margin-top: 1.5rem; align-items: stretch; }
+.plan { flex: 1 1 0; display: flex; flex-direction: column; background: #fff; padding: 1.25rem; border-radius: 10px; border: 1px solid var(--line); }
+.plan.featured { flex-grow: 1.3; border: 2px solid var(--accent); order: -1; }
+.plan ul { padding-left: 1.1rem; flex: 1; }
+.plan .price { font: 700 2rem var(--serif); }
+.plan button { align-self: stretch; padding: .6rem; font: 600 .9rem var(--sans); border: 0; border-radius: 6px; background: var(--ink); color: #fff; }
+.media { display: flex; gap: 1rem; margin-top: 2rem; align-items: flex-start; }
+.media img { flex: none; width: 96px; height: 96px; border-radius: 8px; object-fit: cover; }
+.media .body { min-width: 0; }
+.media .body p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.holy { display: flex; flex-direction: column; height: 16rem; margin-top: 2rem; border: 1px solid var(--line); }
+.holy > header, .holy > footer { flex: none; background: #efe7d4; padding: .5rem 1rem; }
+.holy .mid { flex: 1; display: flex; min-height: 0; }
+.holy nav { flex: 0 0 9rem; background: #f7f2e6; padding: .5rem; }
+.holy article { flex: 1; overflow: auto; padding: .5rem 1rem; background: #fff; }
+.holy aside { flex: 0 1 8rem; background: #f7f2e6; padding: .5rem; }
+.center-box { display: flex; justify-content: center; align-items: center; height: 6rem; margin-top: 2rem; background: repeating-linear-gradient(90deg, #fff 0 20px, #f6f0e2 20px 40px); }
+.center-box span { padding: .5rem 1rem; background: var(--accent); color: #fff; border-radius: 4px; }
+.rev { display: flex; flex-direction: row-reverse; justify-content: space-between; margin-top: 1rem; }
+@media (max-width: 600px) { .pricing { flex-direction: column; } .plan.featured { order: 0; } .holy nav, .holy aside { display: none; } }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Plans and filters</h1>
+<div class="toolbar"><span class="chip on">All</span><span class="chip">Monthly</span><span class="chip">Annual −20%</span><span class="chip">Teams</span><span class="spacer"></span><span class="chip">Sort: Popular ▾</span></div>
+<div class="pricing"><div class="plan"><h3>Starter</h3><span class="price">$0</span><ul><li>3 projects</li><li>Community support</li></ul><button>Choose</button></div>
+<div class="plan featured"><h3>Team <span class="tag">Popular</span></h3><span class="price">$24</span><ul><li>Unlimited projects</li><li>Visual diffs on PRs</li><li>Email support</li><li>SSO</li></ul><button>Choose</button></div>
+<div class="plan"><h3>Enterprise</h3><span class="price">Custom</span><ul><li>On-premise runners</li><li>Audit logs</li></ul><button>Contact sales</button></div></div>
+<div class="media"><img src="/img/tile-2.jpg" alt=""><div class="body"><h3 style="margin-top:0">A very long single-line description that must be truncated with an ellipsis rather than overflowing its flex item</h3><p>A very long single-line description that must be truncated with an ellipsis rather than overflowing its flex item and breaking the layout of the card.</p></div></div>
+<div class="holy"><header>Header</header><div class="mid"><nav>Nav</nav><article><p>Main content scrolls inside a flex child with min-height: 0. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer posuere erat a ante venenatis dapibus posuere velit aliquet. Cras mattis consectetur purus sit amet fermentum.</p><p>Donec ullamcorper nulla non metus auctor fringilla. Vestibulum id ligula porta felis euismod semper.</p><p>Maecenas sed diam eget risus varius blandit sit amet non magna.</p></article><aside>Aside</aside></div><footer>Footer</footer></div>
+<div class="center-box"><span>Perfectly centered</span></div>
+<div class="rev"><span class="chip">first in DOM</span><span class="chip">second</span><span class="chip">third</span></div>
+</main></body></html>
