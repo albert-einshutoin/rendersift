@@ -47,10 +47,23 @@ def summarize(cases: list[dict], rows: list[dict], tput: list[dict], driver_ms: 
         "playwright_driver_start_ms": driver_ms,
         "diff_1px_le_2pct": sum(1 for c in cases if c.get("diff_ratio_1px") is not None and c["diff_ratio_1px"] <= 0.02),
         "cold_ratio_incl_driver": _ratio(cold["servo"], cold["chromium"] + driver_ms) if driver_ms and cold["chromium"] else None,
+        "cold_failures": {e: _cold_failures(cases, e) for e in ("servo", "chromium")},
         "chromium_deterministic": f"{sum(1 for c in c_ok if c['chromium_deterministic'])}/{len(c_ok)}",
         "categories": _categories(cases), "throughput": tput, "ready": _ready(cases, rows),
         "failures": [c for c in cases if c["servo_outcome"] not in PASS_OUTCOMES or not c["diff_le_2pct"]],
     }
+
+
+def _cold_failures(cases, e):
+    """Outcome uses warm run 0; cold runs are separate processes, so their crashes are counted here."""
+    failed = total = 0
+    bad = []
+    for c in cases:
+        f, t = (int(x) for x in str(c[f"{e}_cold_failed_runs"]).split("/"))
+        failed, total = failed + f, total + t
+        if f:
+            bad.append(c["case"])
+    return {"failed": failed, "runs": total, "cases": bad}
 
 
 def _t(name, target, value, limit, actual, lower=False):
@@ -109,6 +122,9 @@ def to_markdown(s: dict, cases: list[dict]) -> str:
     if s.get("cold_ratio_incl_driver") is not None:
         L += ["", f"Sensitivity: Chromium cold above starts after the Playwright driver is up. Adding the median driver start "
                   f"({s['playwright_driver_start_ms']:.0f} ms) gives Servo/Chromium cold = {s['cold_ratio_incl_driver']:.0%}."]
+    for e, cf in s["cold_failures"].items():
+        L += ["", f"{e} cold runs that failed (crash/timeout, each a fresh process; not part of the outcome above): "
+                  f"{cf['failed']}/{cf['runs']}" + (f" — {', '.join(cf['cases'])}" if cf["cases"] else "")]
     L += ["", f"Chromium deterministic (same rule): {s['chromium_deterministic']}",
           "", f"Sensitivity: with a ±1 px placement tolerance (supplementary, not the threshold metric), "
               f"{s['diff_1px_le_2pct']}/{s['cases']} cases are <= 2% different."]

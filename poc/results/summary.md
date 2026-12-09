@@ -7,10 +7,14 @@
 | Render success (no blank/crash/timeout) | >= 80% of cases | 48/48 = 100.0% (Chromium 48/48) | yes |
 | Visual diff ratio <= 2% vs Chromium | >= 70% of cases | 12/48 = 25.0% | no |
 | Peak memory vs Chromium (median per-page, cold) | <= 50% | 102.5 MB vs 671.6 MB = 15% | yes |
-| Cold start vs Chromium (median, process start -> PNG) | <= 50% | 350 ms vs 392 ms = 89% | no |
+| Cold start vs Chromium (median, process start -> PNG) | <= 50% | 351 ms vs 392 ms = 89% | no |
 | Deterministic output (10 warm runs, identical pixels) | 100% of successful cases | 46/48 | no |
 
-Sensitivity: Chromium cold above starts after the Playwright driver is up. Adding the median driver start (126 ms) gives Servo/Chromium cold = 67%.
+Sensitivity: Chromium cold above starts after the Playwright driver is up. Adding the median driver start (126 ms) gives Servo/Chromium cold = 68%.
+
+servo cold runs that failed (crash/timeout, each a fresh process; not part of the outcome above): 3/144 — s01-typography@1280x800, s05-article-list@390x844, v02-settings@1280x800
+
+chromium cold runs that failed (crash/timeout, each a fresh process; not part of the outcome above): 0/144
 
 Chromium deterministic (same rule): 44/48
 
@@ -20,17 +24,17 @@ Sensitivity: with a ±1 px placement tolerance (supplementary, not the threshold
 
 | Metric | Servo | Chromium |
 |---|---|---|
-| Cold: process start -> PNG (ms) | 350.0 | 392.4 |
-| Warm: native ready -> PNG (ms) | 85.8 | 149.7 |
-| Warm: app-ready marker + 300 ms settle -> PNG (ms) | 397.4 | 502.0 |
+| Cold: process start -> PNG (ms) | 350.9 | 392.1 |
+| Warm: native ready -> PNG (ms) | 85.5 | 149.7 |
+| Warm: app-ready marker + 300 ms settle -> PNG (ms) | 397.3 | 502.0 |
 | Peak RSS, cold single page (MB) | 102.5 | 671.6 |
-| Peak RSS during a warm render (MB) | 329.7 | 735.7 |
+| Peak RSS during a warm render (MB) | 317.8 | 733.2 |
 
 ## Per category
 
 | Category | Cases | Servo success | Chromium success | Diff <= 2% | Median diff | Median diff ±1px | Median SSIM | Servo deterministic | Ready wrong (Servo / Chromium runs) |
 |---|---|---|---|---|---|---|---|---|---|
-| broken-layout | 4 | 4 | 4 | 2 | 0.0242 | 0.0133 | 0.960 | 4 | 0 / 0 |
+| broken-layout | 4 | 4 | 4 | 2 | 0.0244 | 0.0135 | 0.960 | 4 | 0 / 0 |
 | heavy-js | 4 | 4 | 4 | 1 | 0.0388 | 0.0246 | 0.903 | 2 | 40 / 40 |
 | modern-css | 8 | 8 | 8 | 0 | 0.0529 | 0.0373 | 0.911 | 8 | 0 / 0 |
 | nextjs-ssr | 4 | 4 | 4 | 1 | 0.0300 | 0.0138 | 0.957 | 4 | 20 / 20 |
@@ -55,14 +59,14 @@ Sensitivity: with a ±1 px placement tolerance (supplementary, not the threshold
 | Engine | Warm runs | Native capture != settled capture (or marker missing) | Marker never seen | Marker not yet set at native capture |
 |---|---|---|---|---|
 | servo | 480 | 160 | 0 | 180 |
-| chromium | 480 | 159 | 0 | 186 |
+| chromium | 480 | 159 | 0 | 189 |
 
 ## Per case
 
 | Case | Servo | Chromium | Diff | Diff ±1px | SSIM | Servo det. | Servo cold ms | Chromium cold ms | Servo RSS MB | Chromium RSS MB | Image |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| b01-overflow@1280x800 | success | success | 0.0323 | 0.0207 | 0.941 | True | 351 | 396 | 103.3 | 664.7 | [img](../../docs/p0-assets/b01-overflow_1280x800.jpg) |
-| b01-overflow@390x844 | success | success | 0.0348 | 0.0190 | 0.940 | True | 344 | 383 | 96.8 | 662.7 | [img](../../docs/p0-assets/b01-overflow_390x844.jpg) |
+| b01-overflow@1280x800 | success | success | 0.0327 | 0.0211 | 0.940 | True | 354 | 356 | 103.8 | 666.9 | [img](../../docs/p0-assets/b01-overflow_1280x800.jpg) |
+| b01-overflow@390x844 | success | success | 0.0353 | 0.0195 | 0.940 | True | 348 | 352 | 96.1 | 659.7 | [img](../../docs/p0-assets/b01-overflow_390x844.jpg) |
 | b02-overlap-offscreen@1280x800 | success | success | 0.0053 | 0.0023 | 0.992 | True | 348 | 381 | 99.9 | 665.4 | [img](../../docs/p0-assets/b02-overlap-offscreen_1280x800.jpg) |
 | b02-overlap-offscreen@390x844 | success | success | 0.0162 | 0.0076 | 0.980 | True | 348 | 392 | 92.4 | 660.7 | [img](../../docs/p0-assets/b02-overlap-offscreen_390x844.jpg) |
 | h01-canvas-chart@1280x800 | success | success | 0.0075 | 0.0036 | 0.991 | True | 322 | 401 | 116.8 | 672.5 | [img](../../docs/p0-assets/h01-canvas-chart_1280x800.jpg) |

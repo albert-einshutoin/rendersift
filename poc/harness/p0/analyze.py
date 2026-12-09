@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import pathlib
 import statistics
 from collections import defaultdict
 
-from . import assets
+from . import WORK_ROOT, assets
 from .metrics import compare, file_sha, is_blank, load_rgb, pixel_sha
 from .summary import summarize, to_markdown
 
@@ -15,7 +16,7 @@ DIFF_LIMIT = 0.02
 ENGINES = ("servo", "chromium")
 CASE_FIELDS = ["case", "page", "category", "viewport"] + [
     f"{e}_{k}" for e in ENGINES for k in (
-        "outcome", "error", "js_errors", "console_errors", "warm_ok_runs", "deterministic", "det_max_diff", "distinct_outputs", "distinct_after_first",
+        "outcome", "error", "cold_failed_runs", "js_errors", "console_errors", "warm_ok_runs", "deterministic", "det_max_diff", "distinct_outputs", "distinct_after_first",
         "ready_wrong_runs", "marker_missing_runs", "warm_native_ms", "warm_settled_ms", "cold_ms", "cold_rss_mb",
         "warm_rss_mb")
 ] + ["diff_ratio", "diff_ratio_1px", "exact_ratio", "ssim", "diff_le_2pct", "asset"]
@@ -30,9 +31,19 @@ def num(v):
     return float(v) if v not in ("", None) else None
 
 
-def load(out: pathlib.Path):
+def run_dir(out: pathlib.Path) -> pathlib.Path:
+    """Where this result set's PNGs live: $P0_RUN_DIR, else <P0_WORK_DIR or $P0_CACHE/runs>/<run_id>."""
+    env = json.loads((out / "environment.json").read_text())
+    return pathlib.Path(os.environ.get("P0_RUN_DIR", WORK_ROOT / env["run_id"]))
+
+
+def load(out: pathlib.Path, work: pathlib.Path):
     with (out / "runs.csv").open() as f:
         rows = list(csv.DictReader(f))
+    for r in rows:  # runs.csv stores PNG paths relative to the run dir
+        for k in ("png_native", "png_settled"):
+            if r[k]:
+                r[k] = str(work / r[k])
     tput = []
     if (out / "throughput.csv").exists():
         with (out / "throughput.csv").open() as f:
@@ -65,6 +76,7 @@ def engine_case(rows: list[dict]) -> dict:
         distinct_after_first=len({pixel_sha(load_rgb(r["png_settled"])) for r in ok[1:]}),
         deterministic=bool(ok) and len(hashes) == 1 and len({file_sha(r["png_settled"]) for r in ok}) == 1,
         ready_wrong=wrong, marker_missing=missing,
+        cold_failed=f"{sum(r['status'] != 'ok' for r in cold)}/{len(cold)}",
         warm_native=med([num(r["t_native_ms"]) for r in ok]), warm_settled=med([num(r["t_settled_ms"]) for r in ok]),
         warm_rss=med([num(r["peak_rss_bytes"]) for r in ok]),
         cold_ms=med([num(r["t_cold_ms"]) for r in cold if r["status"] == "ok"]),
@@ -106,7 +118,7 @@ def build_cases(rows: list[dict], assets_dir: pathlib.Path) -> list[dict]:
             a, other = agg[e], "chromium" if e == "servo" else "servo"
             oc, err = outcome(a, blank[other])
             row.update({
-                f"{e}_outcome": oc, f"{e}_error": err, f"{e}_js_errors": " | ".join(a["js_errors"])[:300],
+                f"{e}_outcome": oc, f"{e}_error": err, f"{e}_cold_failed_runs": a["cold_failed"], f"{e}_js_errors": " | ".join(a["js_errors"])[:300],
                 f"{e}_console_errors": " | ".join(a["console_errors"])[:300],
                 f"{e}_warm_ok_runs": f"{len(a['ok'])}/{len(a['warm'])}", f"{e}_deterministic": a["deterministic"],
                 f"{e}_det_max_diff": round(a["det_max_diff"], 5), f"{e}_distinct_outputs": a["distinct"],
@@ -127,8 +139,8 @@ def build_cases(rows: list[dict], assets_dir: pathlib.Path) -> list[dict]:
     return sorted(cases, key=lambda c: (c["page"], c["viewport"]))
 
 
-def main(out: pathlib.Path, assets_dir: pathlib.Path):
-    rows, tput = load(out)
+def main(out: pathlib.Path, work: pathlib.Path | None, assets_dir: pathlib.Path):
+    rows, tput = load(out, work or run_dir(out))
     for stale in assets_dir.glob("*.jpg"):  # never mix images from an earlier run
         stale.unlink()
     cases = build_cases(rows, assets_dir)

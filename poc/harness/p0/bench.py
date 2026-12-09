@@ -75,8 +75,13 @@ class Bench:
             "marker_seen": res.get("marker_seen"),
             "js_errors": json.dumps(res.get("page_errors", []), ensure_ascii=False),
             "console_errors": json.dumps(res.get("console_errors", []), ensure_ascii=False),
-            "png_native": job["out_native"] if ok else "", "png_settled": (job["out_settled"] or "") if ok else "",
+            "png_native": self._rel(job["out_native"]) if ok else "",
+            "png_settled": self._rel(job["out_settled"]) if ok and job["out_settled"] else "",
         })
+
+    def _rel(self, path: str) -> str:
+        """PNG paths in runs.csv are relative to the run dir so the CSV carries no local paths."""
+        return pathlib.Path(path).relative_to(self.work).as_posix()
 
     # ---- Servo -----------------------------------------------------------
     def servo_cold(self, runs: int):

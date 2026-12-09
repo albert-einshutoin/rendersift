@@ -83,15 +83,17 @@ The timeout is 15 s. Visual comparison uses the settled capture.
 
 | Criterion | Target | Actual | Met |
 |---|---|---|---|
-| Render success (no blank/crash/timeout) | ≥ 80% of cases | **48/48 = 100%** (Chromium 48/48). 4 of these Servo cases are `js_error` (m04, h02 at both viewports). | **yes** |
+| Render success (no blank/crash/timeout) | ≥ 80% of cases | **48/48 = 100%** (Chromium 48/48). 4 of these Servo cases are `js_error` (m04, h02 at both viewports). See also the 3 Servo cold-run crashes below. | **yes** |
 | Visual diff ratio ≤ 2% vs Chromium | ≥ 70% of cases | **12/48 = 25%** | **no** |
 | Peak memory vs Chromium (median per page, cold) | ≤ 50% | **102.5 MB vs 671.6 MB = 15%** | **yes** |
-| Cold start vs Chromium (median) | ≤ 50% | **350 ms vs 392 ms = 89%** | **no** |
+| Cold start vs Chromium (median) | ≤ 50% | **351 ms vs 392 ms = 89%** | **no** |
 | Deterministic output (10 warm runs) | 100% of successful cases | **46/48 = 96%** | **no** |
 
 Sensitivity checks. These do not change any verdict above.
 
-- **Cold start including the Playwright driver** (median 126 ms) is 350 / 518 ms = **67%**. Still not met.
+- **Servo cold-run crashes: 3 of 144 cold runs (2.1%)** exited with SIGSEGV (exit −11) before producing a PNG: s01 @1280 (run 0), s05 @390 (run 1) and v02 @1280 (run 0). Each cold run is a fresh `servo-render` process. The case outcome is decided by warm run 0, so these crashes do not appear in the success row above. Every other Servo run succeeded (480/480 warm, 144/144 throughput), and Chromium had 0/144 cold failures. The cause was not investigated.
+
+- **Cold start including the Playwright driver** (median 126 ms) is 351 / 518 ms = **68%**. Still not met.
 - **Diff with ±1 px tolerance:** 25/48 = **52%** of cases are ≤ 2%. Still below 70%.
 - **Chromium against the same determinism rule:** **44/48**. Both engines fail it on pages with infinite animations.
 
@@ -99,7 +101,7 @@ Sensitivity checks. These do not change any verdict above.
 
 | Metric | Servo | Chromium |
 |---|---|---|
-| Cold: process start → PNG (ms) | 350 | 392 |
+| Cold: process start → PNG (ms) | 351 | 392 |
 | Warm: native ready → PNG (ms) | 85.8 | 149.7 |
 | Warm: marker + 300 ms settle → PNG (ms) | 397 | 502 |
 | Peak RSS, cold single page (MB) | 102.5 | 671.6 |
@@ -126,7 +128,7 @@ Sensitivity checks. These do not change any verdict above.
 | nextjs-ssr | 4 | 4 | 4 | 1 | 0.0300 | 0.0138 | 0.957 | 4 | 20 / 20 |
 | server-rendered | 4 | 4 | 4 | 0 | 0.0417 | 0.0185 | 0.936 | 4 | 0 / 0 |
 | heavy-js | 4 | 4 | 4 | 1 | 0.0388 | 0.0246 | 0.903 | 2 | 40 / 40 |
-| broken-layout | 4 | 4 | 4 | 2 | 0.0242 | 0.0133 | 0.960 | 4 | 0 / 0 |
+| broken-layout | 4 | 4 | 4 | 2 | 0.0244 | 0.0135 | 0.960 | 4 | 0 / 0 |
 
 The full per-case table is in [`poc/results/summary.md`](../poc/results/summary.md).
 
@@ -154,7 +156,7 @@ Fail here means diff > 2% or outcome ≠ success. The images in each linked file
 
 | Case | Diff | Diff ±1px | SSIM | Servo outcome | Image |
 |---|---|---|---|---|---|
-| b01 @1280 | 0.032 | 0.021 | 0.94 | success | [b01-overflow_1280x800](p0-assets/b01-overflow_1280x800.jpg) |
+| b01 @1280 | 0.033 | 0.021 | 0.94 | success | [b01-overflow_1280x800](p0-assets/b01-overflow_1280x800.jpg) |
 | b01 @390 | 0.035 | 0.019 | 0.94 | success | [b01-overflow_390x844](p0-assets/b01-overflow_390x844.jpg) |
 | h01 @390 | 0.020 | 0.009 | 0.97 | success | [h01-canvas-chart_390x844](p0-assets/h01-canvas-chart_390x844.jpg) |
 | h02 @1280 | 0.057 | 0.040 | 0.83 | js_error | [h02-iframes-animation_1280x800](p0-assets/h02-iframes-animation_1280x800.jpg) |
@@ -210,7 +212,7 @@ Images for the cases that pass are in the same folder.
 1. **Continue Plan A: Servo as the default engine.**
    - Accept, or work to close, the visual-parity gap (25% of cases within 2% vs the 70% target).
    - Accept that cold start is not a differentiator (89%, or 67% including the driver).
-   - The strengths measured here are memory (15% of Chromium cold, 45% warm) and parallel throughput (1.6× at ×8).
+   - The strengths measured here are memory (15% of Chromium cold, 45% warm) and parallel throughput (1.6× at ×8). Against that: 3/144 Servo cold runs crashed, and Chromium had no crashes.
 2. **Plan A with a narrower scope.** Servo is the default only for categories where it is closest to Chromium:
    - react-vite: 4/8 within 2%, median 1.75%
    - vue: 2/4 within 2%, median 2.4%
@@ -233,6 +235,8 @@ Images for the cases that pass are in the same folder.
 ## Known gaps in this data
 
 - The Chromium ×8 peak RSS is a lower bound (see †).
+- **b01 was re-rendered after the main run.** Its API-key text was changed to an obviously fake placeholder (`EXAMPLE_NOT_A_REAL_KEY_000…`, same length, so the box still overflows), so that secret scanners don't flag it. Only b01's cold and warm runs were redone, on both engines (run `20261209-123427`, merged into `poc/results/runs.csv` and the canonical run dir). b01 diff moved from 0.0323 to 0.0327 at 1280 and from 0.0348 to 0.0354 at 390. Both still fail the 2% bar, so no verdict changed. The throughput rows still include the original b01 render (1 of 48 pages per level).
+- Paths in `runs.csv` are relative to the run dir, and `environment.json` records `run_id` and `$P0_CACHE`-relative paths. The committed files from the main run were rewritten to this format: a path-only rewrite with no change to any measurement. `python -m p0.analyze` finds PNGs under `$P0_CACHE/runs/<run_id>` (override with `P0_RUN_DIR`).
 - The cold-start threshold row excludes Playwright driver start-up. The sensitivity line includes it.
 - The diff threshold uses Chromium as ground truth. Where both engines are "acceptable" but different (form controls, anti-aliasing), the threshold counts it against Servo.
 - The fixture set is 24 pages. Category-level numbers come from 4–12 cases each and are indicative, not statistically strong.

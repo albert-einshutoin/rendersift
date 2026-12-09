@@ -9,14 +9,15 @@
  "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
  "node": "v24.22.1",
  "servo_crate": "0.8.0",
- "servo_bin": "/Volumes/Satechi/Developer/rendersift/.p0-cache/target/release/servo-render",
+ "servo_bin": "$P0_CACHE/target/release/servo-render",
  "playwright": "1.65.3",
  "chromium": "159.0.8154.6",
  "chromium_launch": {
   "channel": "chromium",
   "headless": true
  },
- "work_dir": "/Volumes/Satechi/Developer/rendersift/.p0-cache/runs/20261209-121159",
+ "run_id": "20261209-121159",
+ "work_dir": "$P0_CACHE/runs/20261209-121159",
  "bench_wall_s": 917.6,
  "cold_runs": 3,
  "warm_runs": 10,

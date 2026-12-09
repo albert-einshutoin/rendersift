@@ -13,13 +13,12 @@ import time
 
 import psutil
 
-from . import CACHE, analyze, chromium
+from . import WORK_ROOT, analyze, chromium, portable
 from .bench import Bench
 from .server import FIXTURES, Servers
 from .servo import SERVO_BIN
 
 REPO = FIXTURES.parents[1]
-DEFAULT_WORK = pathlib.Path(os.environ.get("P0_WORK_DIR", CACHE / "runs"))
 
 
 def sh(*cmd: str) -> str:
@@ -37,7 +36,7 @@ def environment(chromium_version: str) -> dict:
         "cpu": sh("sysctl", "-n", "machdep.cpu.brand_string"), "cores": psutil.cpu_count(),
         "ram_bytes": psutil.virtual_memory().total, "os": f"{sh('sw_vers', '-productName')} {sh('sw_vers', '-productVersion')} ({sh('sw_vers', '-buildVersion')})",
         "kernel": platform.platform(), "python": platform.python_version(), "rustc": sh("rustc", "--version"),
-        "node": sh("node", "--version"), "servo_crate": servo_ver, "servo_bin": str(SERVO_BIN),
+        "node": sh("node", "--version"), "servo_crate": servo_ver, "servo_bin": portable(SERVO_BIN),
         "playwright": sh("uv", "pip", "show", "playwright").split("Version: ")[-1].split("\n")[0],
         "chromium": chromium_version, "chromium_launch": chromium.LAUNCH,
     }
@@ -68,7 +67,7 @@ def main():
     for stale in ("runs.csv", "throughput.csv"):
         (out / stale).unlink(missing_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    work = DEFAULT_WORK / stamp
+    work = WORK_ROOT / stamp
     started = time.perf_counter()
 
     driver_ms: list[float] = []
@@ -107,14 +106,14 @@ def main():
         chromium_version = asyncio.run(chromium_phases(bench))
 
     env = environment(chromium_version)
-    env.update(work_dir=str(work), bench_wall_s=round(time.perf_counter() - started, 1),
+    env.update(run_id=stamp, work_dir=portable(work), bench_wall_s=round(time.perf_counter() - started, 1),
                cold_runs=args.cold_runs, warm_runs=args.warm_runs, parallel=parallel, pages=len(pages),
                playwright_driver_start_ms=[round(x, 1) for x in driver_ms])
     (out / "environment.json").write_text(json.dumps(env, indent=1))
     print("[analyze]", flush=True)
     # Only the canonical run publishes images into docs/; ad-hoc runs keep theirs next to the CSV.
     canonical = out.resolve() == (REPO / "poc/results").resolve()
-    analyze.main(out, REPO / "docs/p0-assets" if canonical else out / "assets")
+    analyze.main(out, work, REPO / "docs/p0-assets" if canonical else out / "assets")
     print(f"done in {time.perf_counter() - started:.0f}s -> {out}", flush=True)
 
 
