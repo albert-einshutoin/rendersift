@@ -208,7 +208,7 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 
 The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run. The 12 strict misses per engine are the same cases on both engines:
 
-- **8 match only through an ancestor of the finding's element:** b10 `#tabs`, b15 `#menu`, b16 `#dialog` and b20 `#team`, at both viewports. In these cases the finding landed on a descendant of the target (for example a finding on `#tabs > button`).
+- **8 match through an ancestor of the finding's element:** b10 `#tabs`, b15 `#menu`, b16 `#dialog` and b20 `#team`, at both viewports. In these cases the finding landed on a descendant of the target (for example a finding on `#tabs > button`). b10 also matches through the related element, which is `#tabs` itself.
 - **4 match only through the overlap's related element:** b03, where the finding is on `#inv-title` and the related element is the target `#price-badge`; and b04, where the finding is on a descendant of `#hero` and the related element is a descendant of the target `#features`. Both are `overlap` cases, which is why overlap is 0/4 at the element level.
 
 <!-- p0_5:match -->
