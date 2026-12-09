@@ -1,0 +1,5 @@
+label,jobs,peak_rss_mib,max_after_job_mib,rss_job1_mib,rss_job50_mib,rss_job200_mib,rss_job400_mib,rss_last_mib,last_job,growth_from_job50_mib,slope_mib_per_100_jobs,threads_first,threads_last,threads_max
+fixed200,600,519.4,511.3,94.2,144.2,248.3,378.4,511.3,600,367.1,65.53,39,38,39
+default,600,194.4,183.7,94.0,146.4,182.8,181.1,180.7,600,34.3,0.76,38,38,41
+fixed200_end,600,515.0,503.8,94.1,142.9,247.0,375.8,503.8,600,360.9,64.58,39,38,39
+chromium,600,737.5,443.4,390.9,412.4,429.1,433.5,438.5,600,26.1,4.43,,,

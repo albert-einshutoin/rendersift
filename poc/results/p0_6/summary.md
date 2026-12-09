@@ -4,23 +4,25 @@ Runs per label: 5 x 30 pairs x 2 viewports x before/after, one process per label
 
 ## Variants
 
-| label | renders ok | recall L / E / S | FP | loc. | case diffs vs P0.5 / vs 200 ms | finding-row diffs vs P0.5 / vs 200 ms | det. within tol. (exact) | max drift: runs / vs P0.5 | to findings med / p90 (ms) | to findings incl. queue wait | to job end med / p90 | teardown med / max | sequential findings identical | parallel renders not ok or with other finding keys x1 / x4 / x8 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| P0.5 Servo (old) | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | - | - | 120 (111) | ≤25 / - | 929.9 / 1151.3 | - | 1351.2 / 1572.9 | 200 / - | - | - |
-| P0.5 Chromium (old) | 600/600 | - | - | - | - | - | 120 (120) | - | 997.6 / 1318.7 | - | 1007.8 / 1329.1 | - | - | - |
-| fixed200 | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / - | 0 / - | 120/120 (111) | 1 / 1 | 903.0 / 1118.9 | 906.4 / 1121.4 | 1316.0 / 1532.4 | 200.5 / 203.6 | yes | 0/240 / 0/240 / 1/960 |
-| none | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 894.0 / 1116.2 | 896.6 / 1118.4 | 903.9 / 1125.5 | 0.0 / 0.0 | yes | 0/240 / 0/240 / 7/960 |
-| signal | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (112) | 1 / 1 | 895.9 / 1110.0 | 898.1 / 1112.9 | 907.5 / 1121.5 | 0.8 / 2.4 | yes | 0/240 / 0/240 / 1/240 |
-| deferred | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 903.6 / 1122.2 | 1280.0 / 1498.1 | 1287.8 / 1505.2 | - / - | yes | 0/240 / 0/240 / 2/240 |
-| reuse | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 859.8 / 1098.8 | 864.8 / 1100.5 | 864.8 / 1100.6 | - / - | yes | 0/240 / 0/240 / 0/240 |
-| fixed200_end | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 895.6 / 1113.8 | 900.1 / 1117.0 | 1311.1 / 1529.1 | 200.5 / 202.5 | yes | 0/0 / 0/0 / 0/0 |
-| chromium | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / - | 0 / - | 119/120 (117) | 9 / 9 | 1010.1 / 1343.7 | 1010.1 / 1343.7 | 1017.9 / 1355.3 | - / - | n/a | 0/240 / 0/240 / 0/960 |
+| label | renders ok | recall L / E / S | FP | loc. | case diffs vs P0.5 / vs 200 ms | finding-row diffs vs P0.5 / vs 200 ms | det. within tol. (exact) | max drift: runs / vs P0.5 | to findings med / p90 (ms) | to findings incl. queue wait | to job end med / p90 | teardown med / max | sequential findings identical | parallel renders not ok or with other finding keys x1 / x4 / x8 | x8 renders missing / adding findings |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| P0.5 Servo (old) | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | - | - | 120 (111) | ≤25 / - | 929.9 / 1151.3 | - | 1351.2 / 1572.9 | 200 / - | - | - | - |
+| P0.5 Chromium (old) | 600/600 | - | - | - | - | - | 120 (120) | - | 997.6 / 1318.7 | - | 1007.8 / 1329.1 | - | - | - | - |
+| fixed200 | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / - | 0 / - | 120/120 (111) | 1 / 1 | 903.0 / 1118.9 | 906.4 / 1121.4 | 1316.0 / 1532.4 | 200.5 / 203.6 | yes | 0/240 / 0/240 / 1/960 | 1/0 |
+| none | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 894.0 / 1116.2 | 896.6 / 1118.4 | 903.9 / 1125.5 | 0.0 / 0.0 | yes | 0/240 / 0/240 / 7/960 | 6/1 |
+| signal | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (112) | 1 / 1 | 895.9 / 1110.0 | 898.1 / 1112.9 | 907.5 / 1121.5 | 0.8 / 2.4 | yes | 0/240 / 0/240 / 1/240 | 1/0 |
+| deferred | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 903.6 / 1122.2 | 1280.0 / 1498.1 | 1287.8 / 1505.2 | - / - | yes | 0/240 / 0/240 / 2/240 | 2/0 |
+| reuse | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 859.8 / 1098.8 | 864.8 / 1100.5 | 864.8 / 1100.6 | - / - | yes | 0/240 / 0/240 / 0/240 | 0/0 |
+| fixed200_end | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / 0 | 0 / 0 | 120/120 (111) | 1 / 1 | 895.6 / 1113.8 | 900.1 / 1117.0 | 1311.1 / 1529.1 | 200.5 / 202.5 | yes | 0/0 / 0/0 / 0/0 | 0/0 |
+| chromium | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | 0 / - | 0 / - | 119/120 (117) | 9 / 9 | 1010.1 / 1343.7 | 1010.1 / 1343.7 | 1017.9 / 1355.3 | - / - | n/a | 0/240 / 0/240 / 0/960 | 0/0 |
 
 Sequential findings identical = every render ok, case verdicts and new-finding rows identical to P0.5, all renders deterministic within tolerance (max channel drift ≤ 7/255 across runs and one findings hash). The last column counts throughput renders (main run + control) that failed or whose finding keys match none of the label's sequential runs. 'to findings' uses the P0.5 definition (servo-render's own clock, start → detector output); 'incl. queue wait' adds the time each job waited before servo-render picked it up (nonzero in `deferred`, where the previous job's 200 ms spin runs then). Job end = harness wall clock, before + after + diff.
 
 Queue wait per job, median / p90 ms: fixed200 0.2 / 9.0, none 0.2 / 7.3, signal 0.2 / 5.9, deferred 188.1 / 197.4, reuse 0.2 / 8.4, fixed200_end 0.2 / 9.1.
 
 Signal outcomes: {'signal': {'docs=0': 600}}.
+
+Sequential crashes (each restarts servo-render with the same --teardown mode): fixed200 0, none 0, signal 0, deferred 0, reuse 0, fixed200_end 0.
 
 P0.5's own run-to-run drift under the same criterion (stabilization `full`): chromium det 48/48 within 7/255, max 7 (v01-board@1280x800); chromium pairs 120/120 within 7/255, max 0; servo det 48/48 within 7/255, max 0; servo pairs 120/120 within 7/255, max 1 (b08-button-clipped@390x844/after).
 
@@ -37,6 +39,10 @@ P0.5's own run-to-run drift under the same criterion (stabilization `full`): chr
 | chromium | 600 | 743.2 MiB | 389.7 | 413.0 | 429.5 | 439.2 | 442.6 (job 600) | 29.7 MiB | 5.67 MiB | - / - / - |
 
 RSS columns are MiB, read right after each job (Servo: the servo-render process; Chromium: all browser processes).
+
+## Process recycling (sequential)
+
+(no label recycled servo-render)
 
 ## Throughput
 
@@ -62,6 +68,24 @@ RSS columns are MiB, read right after each job (Servo: the servo-render process;
 | chromium | 8 | 120 x 2 | 0 | 472.4 (468.5 476.2) | 1.0x | 2388 MiB | 0 | 0 |
 
 'finding keys differ' = a parallel render whose (type, selector) set matches none of that label's sequential runs; 'output differs' = full detector output (incl. rects) matches none. Not ok or keys differ: none: x8 rep0 b15-menu-zindex@390x844/before keys, x8 rep1 b02-table-overflow@1280x800/after keys; signal: x8 rep1 b02-table-overflow@1280x800/after keys; deferred: x8 rep0 b02-table-overflow@1280x800/after keys, x8 rep1 b02-table-overflow@1280x800/after keys.
+
+## Parallel renders with other finding keys
+
+| run | label | rep | parallel | render | findings missing | findings added | elements (sequential) |
+|---|---|---|---|---|---|---|---|
+| main | none | 0 | 8 | b15-menu-zindex@390x844/before | 6 | 0 | 1 (20) |
+| main | deferred | 0 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 10 (38) |
+| main | none | 1 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 38 (38) |
+| main | signal | 1 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 38 (38) |
+| main | deferred | 1 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 38 (38) |
+| control | none | 0 | 8 | b02-table-overflow@390x844/after | 10 | 0 | 10 (38) |
+| control | none | 0 | 8 | b15-menu-zindex@1280x800/before | 3 | 0 | 1 (20) |
+| control | fixed200 | 2 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 38 (38) |
+| control | none | 3 | 8 | b17-card-misaligned@390x844/before | 0 | 1 (horizontal-overflow:body > main:nth-of-type(1) > div:nth-of-type(1)) | 19 (19) |
+| control | none | 5 | 8 | b02-table-overflow@390x844/after | 10 | 0 | 10 (38) |
+| control | none | 5 | 8 | b02-table-overflow@1280x800/after | 2 | 0 | 10 (38) |
+
+Missing = a (type, selector) every sequential run of that label found; added = one none found. Elements = the detector's element count; full lists in tput_diffs.csv.
 
 ## 8-parallel control (extra reps, same seq reference)
 

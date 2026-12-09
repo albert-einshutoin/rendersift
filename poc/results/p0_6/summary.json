@@ -109,6 +109,7 @@
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -140,14 +141,18 @@
       "max_drift_vs_baseline": null,
       "seq_identical": true,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "1/960"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "1/960",
+      "tput_x8_missed_extra": "1/0"
     },
     {
       "label": "none",
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -179,14 +184,18 @@
       "max_drift_vs_baseline": 1,
       "seq_identical": true,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "7/960"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "7/960",
+      "tput_x8_missed_extra": "6/1"
     },
     {
       "label": "signal",
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -220,14 +229,18 @@
       "max_drift_vs_baseline": 1,
       "seq_identical": true,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "1/240"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "1/240",
+      "tput_x8_missed_extra": "1/0"
     },
     {
       "label": "deferred",
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -259,14 +272,18 @@
       "max_drift_vs_baseline": 1,
       "seq_identical": true,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "2/240"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "2/240",
+      "tput_x8_missed_extra": "2/0"
     },
     {
       "label": "reuse",
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -298,14 +315,18 @@
       "max_drift_vs_baseline": 1,
       "seq_identical": true,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "0/240"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "0/240",
+      "tput_x8_missed_extra": "0/0"
     },
     {
       "label": "fixed200_end",
       "engine": "servo",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -337,14 +358,18 @@
       "max_drift_vs_baseline": 1,
       "seq_identical": true,
       "tput_x1_bad": "0/0",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/0",
-      "tput_x8_bad": "0/0"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "0/0",
+      "tput_x8_missed_extra": "0/0"
     },
     {
       "label": "chromium",
       "engine": "chromium",
       "renders": 600,
       "not_ok": 0,
+      "crashes": 0,
       "bug_cases": 40,
       "clean_cases": 20,
       "recall_lenient": 40,
@@ -376,8 +401,11 @@
       "max_drift_vs_baseline": null,
       "seq_identical": false,
       "tput_x1_bad": "0/240",
+      "tput_x1_missed_extra": "0/0",
       "tput_x4_bad": "0/240",
-      "tput_x8_bad": "0/960"
+      "tput_x4_missed_extra": "0/0",
+      "tput_x8_bad": "0/960",
+      "tput_x8_missed_extra": "0/0"
     }
   ],
   "rss": [
@@ -516,6 +544,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -532,6 +562,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 2
     },
     {
@@ -548,6 +580,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 6
     },
     {
@@ -564,6 +598,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -580,6 +616,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -596,6 +634,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 2,
+      "missed": 2,
+      "extra": 0,
       "output_differs": 4
     },
     {
@@ -612,6 +652,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -628,6 +670,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -644,6 +688,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 1,
+      "missed": 1,
+      "extra": 0,
       "output_differs": 3
     },
     {
@@ -660,6 +706,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -676,6 +724,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -692,6 +742,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 2,
+      "missed": 2,
+      "extra": 0,
       "output_differs": 8
     },
     {
@@ -708,6 +760,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -724,6 +778,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -740,6 +796,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 2
     },
     {
@@ -756,6 +814,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -772,6 +832,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     },
     {
@@ -788,6 +850,8 @@
       "checked": 240,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     }
   ],
@@ -806,6 +870,8 @@
       "checked": 720,
       "not_ok": 0,
       "keys_differ": 1,
+      "missed": 1,
+      "extra": 0,
       "output_differs": 9
     },
     {
@@ -822,6 +888,8 @@
       "checked": 720,
       "not_ok": 0,
       "keys_differ": 5,
+      "missed": 4,
+      "extra": 1,
       "output_differs": 13
     },
     {
@@ -838,6 +906,8 @@
       "checked": 720,
       "not_ok": 0,
       "keys_differ": 0,
+      "missed": 0,
+      "extra": 0,
       "output_differs": 0
     }
   ],
@@ -888,6 +958,151 @@
       "x8 rep1 b02-table-overflow@1280x800/after keys"
     ]
   },
+  "tput_diffs": [
+    {
+      "source": "main",
+      "label": "none",
+      "rep": "0",
+      "parallel": "8",
+      "case": "b15-menu-zindex@390x844/before",
+      "n_missed": 6,
+      "n_extra": 0,
+      "missed": "occluded:body > main:nth-of-type(1) > section:nth-of-type(1) > p:nth-of-type(1) | occluded:body > main:nth-of-type(1) > section:nth-of-type(1) > p:nth-of-type(2) | occluded:body > main:nth-of-type(1) > section:nth-of-type(1) > p:nth-of-type(3) | overlap:#menu > a:nth-of-type(1) | overlap:#menu > a:nth-of-type(2) | overlap:#menu > a:nth-of-type(3)",
+      "extra": "",
+      "elements": 1,
+      "seq_elements": "20"
+    },
+    {
+      "source": "main",
+      "label": "deferred",
+      "rep": "0",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 10,
+      "seq_elements": "38"
+    },
+    {
+      "source": "main",
+      "label": "none",
+      "rep": "1",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 38,
+      "seq_elements": "38"
+    },
+    {
+      "source": "main",
+      "label": "signal",
+      "rep": "1",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 38,
+      "seq_elements": "38"
+    },
+    {
+      "source": "main",
+      "label": "deferred",
+      "rep": "1",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 38,
+      "seq_elements": "38"
+    },
+    {
+      "source": "control",
+      "label": "none",
+      "rep": "0",
+      "parallel": "8",
+      "case": "b02-table-overflow@390x844/after",
+      "n_missed": 10,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#items-table | horizontal-overflow:#root | horizontal-overflow:#root > main:nth-of-type(1) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(1) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(2) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(3) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(4) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(5) > td:nth-of-type(3) | offscreen:#items-table > thead:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(3)",
+      "extra": "",
+      "elements": 10,
+      "seq_elements": "38"
+    },
+    {
+      "source": "control",
+      "label": "none",
+      "rep": "0",
+      "parallel": "8",
+      "case": "b15-menu-zindex@1280x800/before",
+      "n_missed": 3,
+      "n_extra": 0,
+      "missed": "overlap:#menu > a:nth-of-type(1) | overlap:#menu > a:nth-of-type(2) | overlap:#menu > a:nth-of-type(3)",
+      "extra": "",
+      "elements": 1,
+      "seq_elements": "20"
+    },
+    {
+      "source": "control",
+      "label": "fixed200",
+      "rep": "2",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 38,
+      "seq_elements": "38"
+    },
+    {
+      "source": "control",
+      "label": "none",
+      "rep": "3",
+      "parallel": "8",
+      "case": "b17-card-misaligned@390x844/before",
+      "n_missed": 0,
+      "n_extra": 1,
+      "missed": "",
+      "extra": "horizontal-overflow:body > main:nth-of-type(1) > div:nth-of-type(1)",
+      "elements": 19,
+      "seq_elements": "19"
+    },
+    {
+      "source": "control",
+      "label": "none",
+      "rep": "5",
+      "parallel": "8",
+      "case": "b02-table-overflow@390x844/after",
+      "n_missed": 10,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#items-table | horizontal-overflow:#root | horizontal-overflow:#root > main:nth-of-type(1) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(1) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(2) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(3) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(4) > td:nth-of-type(3) | offscreen:#items-table > tbody:nth-of-type(1) > tr:nth-of-type(5) > td:nth-of-type(3) | offscreen:#items-table > thead:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(3)",
+      "extra": "",
+      "elements": 10,
+      "seq_elements": "38"
+    },
+    {
+      "source": "control",
+      "label": "none",
+      "rep": "5",
+      "parallel": "8",
+      "case": "b02-table-overflow@1280x800/after",
+      "n_missed": 2,
+      "n_extra": 0,
+      "missed": "horizontal-overflow:#items-card | horizontal-overflow:#root > main:nth-of-type(1)",
+      "extra": "",
+      "elements": 10,
+      "seq_elements": "38"
+    }
+  ],
   "diag": {
     "fixed200": {
       "jobs": 120,
@@ -940,6 +1155,8 @@
       "chromium": 0.95
     }
   },
+  "recycling": [],
+  "rss_curve": [],
   "drift_tolerance": 7,
   "baseline": "fixed200",
   "baseline_end": "fixed200_end"
