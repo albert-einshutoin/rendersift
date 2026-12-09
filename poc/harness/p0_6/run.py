@@ -98,7 +98,8 @@ def main() -> None:
     meta["environment"] = environment(asyncio.run(chromium_version()))
     meta["bench_wall_s"] = round(time.perf_counter() - started, 1)
     (out / "run_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    analyze.main(out)
+    if "seq" in phases:  # a tput-only run (make p0_6-control) is analyzed with the main run
+        analyze.main(out)
     log(f"total wall-clock {time.perf_counter() - started:.0f}s")
 
 

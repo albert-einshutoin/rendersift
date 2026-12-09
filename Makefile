@@ -1,4 +1,4 @@
-.PHONY: p0 p0-quick p0_5 p0_5-quick p0_6 p0_6-quick
+.PHONY: p0 p0-quick p0_5 p0_5-quick p0_6 p0_6-quick p0_6-control
 
 # Full P0 feasibility benchmark (Servo vs Chromium). See docs/p0-feasibility.md.
 p0:
@@ -20,3 +20,7 @@ p0_6:
 
 p0_6-quick:
 	./poc/run_p0_6.sh --quick --out /tmp/p0_6-quick
+
+# Extra 8-parallel reps of the 200 ms baseline vs none (run after p0_6; then re-run the analysis).
+p0_6-control:
+	./poc/run_p0_6.sh --phases tput --modes fixed200,none --parallel 8 --tput-reps 6 --out ../results/p0_6/control_x8

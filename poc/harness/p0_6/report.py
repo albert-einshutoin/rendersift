@@ -15,14 +15,14 @@ def variants_table(s: dict) -> list[str]:
     lines = [
         "| label | renders ok | recall L / E / S | FP | loc. | case diffs vs P0.5 / vs 200 ms | finding-row diffs vs P0.5 / vs 200 ms "
         "| det. within tol. (exact) | max drift: runs / vs P0.5 | to findings med / p90 (ms) | to findings incl. queue wait | "
-        "to job end med / p90 | teardown med / max | safe |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "to job end med / p90 | teardown med / max | sequential findings identical | parallel renders not ok or with other finding keys x1 / x4 / x8 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
         f"| P0.5 Servo (old) | 600/600 | 40 / 36 / 28 of 40 | 0/20 | 38/40 | - | - | 120 (111) | ≤25 / - "
         f"| {_ms(p['servo']['ttf_median_ms'], p['servo']['ttf_p90_ms'])} | - "
-        f"| {_ms(p['servo']['check_median_ms'], p['servo']['check_p90_ms'])} | 200 / - | - |",
+        f"| {_ms(p['servo']['check_median_ms'], p['servo']['check_p90_ms'])} | 200 / - | - | - |",
         f"| P0.5 Chromium (old) | 600/600 | - | - | - | - | - | 120 (120) | - "
         f"| {_ms(p['chromium']['ttf_median_ms'], p['chromium']['ttf_p90_ms'])} | - "
-        f"| {_ms(p['chromium']['check_median_ms'], p['chromium']['check_p90_ms'])} | - | - |",
+        f"| {_ms(p['chromium']['check_median_ms'], p['chromium']['check_p90_ms'])} | - | - | - |",
     ]
     for v in s["variants"]:
         servo = v["engine"] == "servo"
@@ -36,7 +36,8 @@ def variants_table(s: dict) -> list[str]:
             f"| {_v(v['max_drift'])} / {_v(v['max_drift_vs_p0_5'])} "
             f"| {_ms(v['ttf_median_ms'], v['ttf_p90_ms'])} | {_ms(v['ttf_harness_median_ms'], v['ttf_harness_p90_ms'])} "
             f"| {_ms(v['job_end_median_ms'], v['job_end_p90_ms'])} | {_ms(v['teardown_median_ms'], v['teardown_max_ms'])} "
-            f"| {'yes' if v['safe'] else ('n/a' if not servo else 'NO')} |")
+            f"| {'yes' if v['seq_identical'] else ('n/a' if not servo else 'NO')} "
+            f"| {' / '.join(_v(v.get(f'tput_x{n}_bad')) for n in (1, 4, 8))} |")
     return lines
 
 
@@ -71,6 +72,17 @@ def tput_table(s: dict) -> list[str]:
     return lines
 
 
+def control_table(s: dict) -> list[str]:
+    if not s.get("control"):
+        return ["(control not run: make p0_6-control)"]
+    lines = ["| label | parallel | renders x reps | renders/min (median; each rep) | finding keys differ | not ok |",
+             "|---|---|---|---|---|---|"]
+    for r in s["control"]:
+        lines.append(f"| {r['label']} | {r['parallel']} | {r['renders']} x {r['reps']} | {r['pages_per_min']} "
+                     f"({r['pages_per_min_reps']}) | {r['keys_differ']} | {r['not_ok']} |")
+    return lines
+
+
 def diag_table(s: dict) -> list[str]:
     if not s["diag"]:
         return ["(diag phase not run)"]
@@ -91,16 +103,21 @@ def to_markdown(s: dict) -> str:
         f"one process per label{' (QUICK)' if m['quick'] else ''}. Labels in run order: {', '.join(m['seq_labels'])}. "
         f"Bench wall clock {m.get('bench_wall_s', '-')} s.", "",
         "## Variants", "", *variants_table(s), "",
-        f"Safe = every render ok, case verdicts and new-finding rows identical to P0.5, all renders deterministic within "
-        f"tolerance (max channel drift ≤ {s['drift_tolerance']}/255 across runs and one findings hash), and throughput "
-        "renders give the same findings. 'to findings' uses the P0.5 definition (servo-render's own clock, start → "
+        f"Sequential findings identical = every render ok, case verdicts and new-finding rows identical to P0.5, all "
+        f"renders deterministic within tolerance (max channel drift ≤ {s['drift_tolerance']}/255 across runs and one "
+        "findings hash). The last column counts throughput renders (main run + control) that failed or whose finding "
+        "keys match none of the label's sequential runs. 'to findings' uses the P0.5 definition (servo-render's own clock, start → "
         "detector output); 'incl. queue wait' adds the time each job waited before servo-render picked it up "
         "(nonzero in `deferred`, where the previous job's 200 ms spin runs then). Job end = harness wall clock, "
         "before + after + diff.", "",
         f"Queue wait per job, median / p90 ms: {', '.join(f'{k} {v}' for k, v in waits.items())}.", "",
         f"Signal outcomes: {signals or 'n/a'}.", "",
+        "P0.5's own run-to-run drift under the same criterion (stabilization `full`): "
+        + "; ".join(f"{d['engine']} {d['phase']} {d['within']}/{d['cases']} within {s['drift_tolerance']}/255, max "
+                    f"{d['max_drift']}{' (' + d['case'] + ')' if d['case'] else ''}" for d in s["p0_5_drift"]) + ".", "",
         "## RSS over the sequential run", "", *rss_table(s), "",
         "## Throughput", "", *tput_table(s), "",
+        "## 8-parallel control (extra reps, same seq reference)", "", *control_table(s), "",
         "## Live documents at job start (diag)", "", *diag_table(s), "",
     ]
     return "\n".join(out)

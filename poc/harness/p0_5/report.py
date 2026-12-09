@@ -153,7 +153,7 @@ def thresholds(s: dict) -> list[dict]:
     rows = [("Servo recall (of bugs Chromium detects)", "servo_recall", s["servo_recall_vs_chromium"], False),
             ("Servo false positives (of clean cases)", "servo_fp", s["fp"]["servo"], True),
             ("Servo diff localizes the bug (of bug cases)", "servo_localization", s["localization"]["servo"], False),
-            ("Deterministic output after stabilization (both engines, P0 + P0.5 fixtures)", "determinism", det_rate, False)]
+            ("Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below)", "determinism", det_rate, False)]
     return [{"metric": name, "threshold": ("<= " if low else ">= ") + f"{THRESHOLDS[k]:.0%}", "actual": v,
              "met": v is not None and (v <= THRESHOLDS[k] if low else v >= THRESHOLDS[k])} for name, k, v, low in rows]
 

@@ -30,7 +30,7 @@ from p0.metrics import load_rgb
 from p0_5.analyze import Run, case_rows, keyset, read_csv, resolve_work, write_csv
 from p0_5.report import _q, time_to_findings, timing
 
-from . import BASELINE, BASELINE_END, CHROMIUM, DRIFT_TOLERANCE, P0_5_RESULTS, RESULTS
+from . import BASELINE, BASELINE_END, CHROMIUM, CONTROL, DRIFT_TOLERANCE, P0_5_RESULTS, RESULTS
 
 VERDICT_FIELDS = ("runs_ok", "hit_runs", "hit", "hit_element", "hit_strict", "new_findings_max", "new_types", "fp",
                   "localized")
@@ -57,12 +57,12 @@ def label_run(out: pathlib.Path, meta: dict, label: str) -> Run:
     return Run(d)
 
 
-def write_rows(path: pathlib.Path, rows: list[dict]) -> None:
-    """write_csv for rows whose keys differ (baseline rows lack the vs-baseline columns)."""
-    fields = list(dict.fromkeys(k for r in rows for k in r))
-    if not rows:
-        path.unlink(missing_ok=True)
-        return
+def write_rows(path: pathlib.Path, rows: list[dict], empty_header: tuple[str, ...] = ("label",)) -> None:
+    """write_csv for rows whose keys differ (baseline rows lack the vs-baseline columns).
+
+    No rows still writes a header, so "no differences" is a file with no data rows, not a missing file.
+    """
+    fields = list(dict.fromkeys(k for r in rows for k in r)) or list(empty_header)
     with path.open("w", newline="") as f:
         w = csv.DictWriter(f, fields, restval="")
         w.writeheader()
@@ -188,7 +188,8 @@ def rss_row(label: str, jobs: list[dict], peak: int) -> dict:
 
 
 # ---- throughput ----------------------------------------------------------------------------------
-def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]]) -> tuple[list[dict], dict]:
+def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]],
+               seq_dir: pathlib.Path | None = None) -> tuple[list[dict], dict]:
     """Renders/min per label x parallel (median over reps), and whether parallel renders find the same.
 
     Under 4-8 parallel engines the same findings can land a few px off (rect), on the 200 ms baseline
@@ -214,12 +215,13 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
     work = resolve_work(meta["work_dir"]) / "tput"
     seq_full = defaultdict(set)
     for label in meta["seq_labels"]:
-        for r in read_csv(out / "runs" / label / "renders.csv"):
+        path = (seq_dir or out) / "runs" / label / "renders.csv"
+        for r in read_csv(path) if path.exists() else []:
             seq_full[(label, r["case"])].add(r["findings_sha"])
-    check = defaultdict(lambda: {"renders": 0, "not_ok": 0, "keys_differ": 0, "output_differs": 0, "examples": []})
+    check = defaultdict(lambda: {"checked": 0, "not_ok": 0, "keys_differ": 0, "output_differs": 0, "examples": []})
     for r in read_csv(out / "tput_renders.csv"):
         c = check[(r["label"], int(r["parallel"]))]
-        c["renders"] += 1
+        c["checked"] += 1
         if r["status"] != "ok":
             c["not_ok"] += 1
             c["examples"].append(f"rep{r['rep']} {r['case']} {r['status']}")
@@ -232,7 +234,8 @@ def throughput(out: pathlib.Path, meta: dict, seq_keys: dict[str, dict[str, set]
             c["output_differs"] += 1
     for r in rows:
         r.update({k: v for k, v in check[(r["label"], r["parallel"])].items() if k != "examples"})
-    rows.sort(key=lambda r: (meta["seq_labels"].index(r["label"]) if r["label"] in meta["seq_labels"] else 99, r["parallel"]))
+    order = [*meta["seq_labels"], CHROMIUM]
+    rows.sort(key=lambda r: (order.index(r["label"]) if r["label"] in order else 99, r["parallel"]))
     bad = {}
     for (label, n), c in check.items():
         if c["not_ok"] or c["keys_differ"]:
@@ -298,6 +301,23 @@ def seq_keys(run: Run, eng: str) -> dict[str, set]:
     return out
 
 
+def p0_5_drift(p05: dict) -> list[dict]:
+    """P0.5's own run-to-run drift (stabilization `full`, P0 pages and pairs), under the 7/255 criterion."""
+    groups = defaultdict(list)
+    for r in read_csv(P0_5_RESULTS / "renders.csv"):
+        if r["mode"] == "full" and r["phase"] in ("det", "pairs") and r["status"] == "ok":
+            groups[(r["engine"], r["phase"], r["case"])].append(load_rgb(p05["work"] / r["png"]))
+    worst = defaultdict(lambda: {"cases": 0, "within": 0, "max_drift": 0, "case": ""})
+    for (eng, phase, case), imgs in sorted(groups.items()):
+        d = max(max_drift(imgs[0], im) for im in imgs)
+        w = worst[(eng, phase)]
+        w["cases"] += 1
+        w["within"] += d <= DRIFT_TOLERANCE
+        if d > w["max_drift"]:
+            w["max_drift"], w["case"] = d, case
+    return [{"engine": e, "phase": ph, **w} for (e, ph), w in sorted(worst.items())]
+
+
 def load_p0_5() -> dict:
     meta = json.loads((P0_5_RESULTS / "run_meta.json").read_text())
     renders = read_csv(P0_5_RESULTS / "renders.csv")
@@ -319,25 +339,35 @@ def main(out: pathlib.Path = RESULTS) -> dict:
         if label == BASELINE:
             base = res
         print(f"[p0_6] analyzed {label}", flush=True)
-    tput, tput_mismatch = throughput(out, meta, {k: v["seq_keys"] for k, v in results.items()})
+    keys = {k: v["seq_keys"] for k, v in results.items()}
+    tput, tput_mismatch = throughput(out, meta, keys)
+    control = out / CONTROL
+    control_rows = (throughput(control, json.loads((control / "run_meta.json").read_text()), keys, out)[0]
+                    if (control / "run_meta.json").exists() else [])
     variants = []
     for label, res in results.items():
         s = res["summary"]
-        s["tput_not_identical"] = len(tput_mismatch.get(label, []))
-        s["safe"] = (s["engine"] == "servo" and s["not_ok"] == 0 and s["case_diffs_vs_p0_5"] == 0
-                     and s["finding_diffs_vs_p0_5"] == 0 and s["det_within_tolerance"] == s["det_cases"]
-                     and s["tput_not_identical"] == 0)
+        # Sequential criterion (one render at a time, the agent-loop use). Parallel renders are reported
+        # next to it, not folded in: under 8 parallel engines every Servo mode, the 200 ms baseline
+        # included, sometimes captures before fonts/hydration finish (see docs/p0_6-teardown.md).
+        s["seq_identical"] = (s["engine"] == "servo" and s["not_ok"] == 0 and s["case_diffs_vs_p0_5"] == 0
+                              and s["finding_diffs_vs_p0_5"] == 0 and s["det_within_tolerance"] == s["det_cases"])
+        for n in sorted({r["parallel"] for r in tput}):
+            got = [r for r in [*tput, *control_rows] if r["label"] == label and r["parallel"] == n]
+            s[f"tput_x{n}_bad"] = f"{sum(r['not_ok'] + r['keys_differ'] for r in got)}/{sum(r['checked'] for r in got)}"
         variants.append(s)
     write_rows(out / "variants.csv", [{k: (json.dumps(v) if isinstance(v, dict) else v) for k, v in s.items()}
                                      for s in variants])
-    write_rows(out / "case_diff.csv", [d for r in results.values() for d in r["cdiff"]])
-    write_rows(out / "finding_diff.csv", [d for r in results.values() for d in r["fdiff"]])
+    write_rows(out / "case_diff.csv", [d for r in results.values() for d in r["cdiff"]],
+               ("label", "vs", "case", "fields", "ref", "new"))
+    write_rows(out / "finding_diff.csv", [d for r in results.values() for d in r["fdiff"]],
+               ("label", "vs", "side", "count", *FINDING_KEY))
     write_rows(out / "determinism.csv", [d for r in results.values() for d in r["det"]])
     write_rows(out / "rss.csv", [r["rss"] for r in results.values()])
     if tput:
         write_rows(out / "throughput_summary.csv", tput)
     summary = {"meta": meta, "variants": variants, "rss": [r["rss"] for r in results.values()],
-               "throughput": tput, "tput_mismatch": tput_mismatch, "diag": diag(out),
+               "throughput": tput, "control": control_rows, "p0_5_drift": p0_5_drift(p05), "tput_mismatch": tput_mismatch, "diag": diag(out),
                "p0_5": {"timing": p05["summary"]["timing"], "recall": p05["summary"]["recall"],
                         "fp": p05["summary"]["fp"], "localization": p05["summary"]["localization"]},
                "drift_tolerance": DRIFT_TOLERANCE, "baseline": BASELINE,

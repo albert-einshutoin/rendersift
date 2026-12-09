@@ -14,6 +14,8 @@ MODES = ("fixed200", "none", "signal", "deferred", "reuse")
 # The baseline again after every variant, to show how far the machine drifted during the run.
 BASELINE_END = "fixed200_end"
 CHROMIUM = "chromium"
+# Extra 8-parallel reps of the baseline and `none` (make p0_6-control), analyzed against the main run.
+CONTROL = "control_x8"
 
 # Determinism criterion (user decision after P0.5): deterministic within tolerance =
 # max per-channel drift <= 7/255 between runs AND identical findings.

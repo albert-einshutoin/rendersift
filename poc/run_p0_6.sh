@@ -30,4 +30,4 @@ step "Build fixture apps"
 step "Run P0.6 teardown study + analysis"
 start=$(date +%s)
 (cd "$REPO/poc/harness" && uv run python -m p0_6.run "$@")
-echo "P0.6 wall-clock: $(( $(date +%s) - start ))s; results in poc/results/p0_6/"
+echo "P0.6 wall-clock: $(( $(date +%s) - start ))s; results in --out (default poc/results/p0_6/)"
