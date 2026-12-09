@@ -1,0 +1,104 @@
+{
+  "work_dir": "$P0_CACHE/runs/p0_6-20261209-220338",
+  "phases": [
+    "diag",
+    "seq",
+    "tput"
+  ],
+  "quick": false,
+  "runs": 5,
+  "modes": [
+    "fixed200",
+    "none",
+    "signal",
+    "deferred",
+    "reuse"
+  ],
+  "seq_labels": [
+    "fixed200",
+    "none",
+    "signal",
+    "deferred",
+    "reuse",
+    "fixed200_end",
+    "chromium"
+  ],
+  "diag_labels": [
+    "fixed200",
+    "none"
+  ],
+  "parallel": [
+    1,
+    4,
+    8
+  ],
+  "tput_reps": 2,
+  "pairs": 30,
+  "viewports": [
+    [
+      1280,
+      800
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "labels": {
+    "fixed200": {
+      "jobs": 600,
+      "wall_s": 421.9,
+      "peak_rss_bytes": 544145408
+    },
+    "none": {
+      "jobs": 600,
+      "wall_s": 297.3,
+      "peak_rss_bytes": 538181632
+    },
+    "signal": {
+      "jobs": 600,
+      "wall_s": 297.5,
+      "peak_rss_bytes": 539656192
+    },
+    "deferred": {
+      "jobs": 600,
+      "wall_s": 410.3,
+      "peak_rss_bytes": 538771456
+    },
+    "reuse": {
+      "jobs": 600,
+      "wall_s": 289.6,
+      "peak_rss_bytes": 1033568256
+    },
+    "fixed200_end": {
+      "jobs": 600,
+      "wall_s": 420.0,
+      "peak_rss_bytes": 539901952
+    },
+    "chromium": {
+      "jobs": 600,
+      "wall_s": 347.5,
+      "peak_rss_bytes": 779255808
+    }
+  },
+  "environment": {
+    "date": "2026-12-09T14:08:28+00:00",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_bytes": 34359738368,
+    "os": "macOS 27.0 (26A428)",
+    "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.14.5",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "node": "v24.22.1",
+    "servo_crate": "0.8.0",
+    "servo_bin": "$P0_CACHE/target-p06/release/servo-render",
+    "playwright": "1.65.3",
+    "chromium": "159.0.8154.6",
+    "chromium_launch": {
+      "channel": "chromium",
+      "headless": true
+    }
+  },
+  "bench_wall_s": 3890.1
+}

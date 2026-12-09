@@ -105,6 +105,8 @@ Cold runs that failed (3 per case, each a fresh engine process; the case outcome
 - **chromium:** 0/144
 <!-- /p0:thresholds -->
 
+From P0.6 on, the determinism criterion is **deterministic within tolerance (max 7/255 channel drift, findings identical)** (owner decision after P0.5; see [p0_5-bug-detection.md](p0_5-bug-detection.md)). The P0 row above keeps its own exact-pixel rule and number.
+
 ### Key ratios
 
 <!-- p0:key-ratios -->
