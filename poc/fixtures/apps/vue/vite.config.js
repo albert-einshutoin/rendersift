@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue';
 import { resolve } from 'node:path';
 import { sharedHead } from '../shared-head.js';
 
-const pages = ['v01-board', 'v02-settings'];
+const pages = ['v01-board', 'v02-settings', 'p5'];
 
 export default defineConfig({
   base: '/apps/vue/',

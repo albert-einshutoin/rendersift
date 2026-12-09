@@ -1,0 +1,13 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><script src="/p0_5/variant.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/p0_5/p5.css"><title>Delete client</title>
+<style>
+
+.backdrop { position: fixed; inset: 0; background: rgba(23,32,42,.55); z-index: 40; }
+.dialog { position: fixed; top: 120px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 32px)); z-index: 50; background: #fff; border-radius: var(--radius); padding: 20px; }
+.after .dialog { z-index: 30; }
+</style></head><body>
+<header class="app"><span class="brand">Ledgerly</span><nav aria-label="Main"><a href="#" aria-current="page">Invoices</a><a href="#">Clients</a><a href="#">Reports</a><a href="#">Settings</a></nav></header>
+<main>
+<h1>Clients</h1><p class="muted">Northwind Studio, Blue Heron Bakery, Atlas Freight.</p>
+<div class="backdrop"></div>
+<div id="dialog" class="dialog" role="dialog" aria-modal="true"><h2>Delete Atlas Freight?</h2><p>All 14 invoices for this client will be archived.</p><a class="btn" href="#">Delete client</a></div>
+</main></body></html>

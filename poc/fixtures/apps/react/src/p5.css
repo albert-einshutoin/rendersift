@@ -1,0 +1,22 @@
+/* Per-case rules for the React P0.5 pairs; the theme itself is /p0_5/p5.css. */
+.items { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.items th, .items td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.prod img { display: block; width: 100%; height: auto; border-radius: 4px; margin-bottom: 8px; }
+.prod h2 { font-size: 1.05rem; }
+.buy-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.err { color: var(--bad); }
+/* b02: description column stops wrapping and the table sizes to its content. */
+.after.case-b02-table-overflow .items { width: max-content; }
+.after.case-b02-table-overflow .items .desc { white-space: nowrap; }
+/* b08: the add-to-cart button gets a fixed width that is too small for its label. */
+.after.case-b08-button-clipped .buy { width: 64px; white-space: nowrap; overflow: hidden; }
+/* b12: header is fixed; main reserves its height. After: a notice makes the header taller. */
+.case-b12-header-grows header.app { position: fixed; top: 0; left: 0; right: 0; z-index: 10; }
+.case-b12-header-grows main { padding-top: calc(var(--header-h) + 24px); }
+.after.case-b12-header-grows header.app { height: auto; min-height: var(--header-h); flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+.notice { flex: 1 0 100%; margin: 0; padding: 8px 12px; background: #fff7e6; border-radius: 6px; font-size: .9rem; }
+/* b18: one card picks up a stray left margin inside its grid cell. */
+.after.case-b18-grid-shift #card-3 { margin-left: 24px; }
+/* c08: accent colour change. */
+.after.case-c08-theme-color { --brand: #7a2fb5; }
+.after.case-c08-theme-color .prod strong { color: #7a2fb5; }

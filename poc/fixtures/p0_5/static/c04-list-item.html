@@ -1,0 +1,15 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><script src="/p0_5/variant.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/p0_5/p5.css"><title>Clients</title>
+<style>
+
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+.side ul { list-style: none; margin: 0; padding: 0; }
+.side li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.extra { display: none; }
+.after .extra { display: list-item; }
+@media (max-width: 600px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style></head><body>
+<header class="app"><span class="brand">Ledgerly</span><nav aria-label="Main"><a href="#" aria-current="page">Invoices</a><a href="#">Clients</a><a href="#">Reports</a><a href="#">Settings</a></nav></header>
+<main>
+<div class="layout"><aside class="card side"><h2>Groups</h2><ul><li>Retainers</li><li>Agencies</li><li>Retail</li><li class="extra">Non-profits</li></ul></aside>
+<section><h1>Clients</h1><p class="muted">42 active clients, 3 archived.</p><div class="card"><p>Northwind Studio, $12,400 billed</p><p>Blue Heron Bakery, $3,120 billed</p></div></section></div>
+</main></body></html>

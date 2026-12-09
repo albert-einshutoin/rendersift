@@ -1,0 +1,301 @@
+{
+  "_comment": "P0.5 before/after pairs. Bug pairs: `type` is the detector finding type that counts as a hit; `target` is the element id the finding (or its ancestors / related element) must carry. Clean pairs: harmless change, any new finding is a false positive. `?v=before|after` selects the variant.",
+  "viewports": [
+    [
+      1280,
+      800
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "categories": {
+    "horizontal-overflow": "horizontal overflow",
+    "overlap": "element overlap",
+    "offscreen": "off-screen element",
+    "clipped-text": "clipped/truncated text",
+    "nav-wrap": "mobile nav wrap",
+    "covered-by-fixed": "fixed/sticky header covers content",
+    "collapsed": "zero-size/collapsed",
+    "occluded": "z-index hiding",
+    "misaligned": "grid/flex misalignment",
+    "aspect-ratio": "image aspect ratio",
+    "color": "color change",
+    "copy": "copy text change",
+    "spacing": "spacing within bounds",
+    "list-item": "added item that fits"
+  },
+  "pairs": [
+    {
+      "id": "b01-promo-overflow",
+      "kind": "bug",
+      "type": "horizontal-overflow",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b01-promo-overflow.html",
+      "target": "promo"
+    },
+    {
+      "id": "b02-table-overflow",
+      "kind": "bug",
+      "type": "horizontal-overflow",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=b02-table-overflow",
+      "target": "items-card"
+    },
+    {
+      "id": "b03-badge-overlap",
+      "kind": "bug",
+      "type": "overlap",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b03-badge-overlap.html",
+      "target": "price-badge"
+    },
+    {
+      "id": "b04-section-overlap",
+      "kind": "bug",
+      "type": "overlap",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b04-section-overlap.html",
+      "target": "features"
+    },
+    {
+      "id": "b05-ctabar-offscreen",
+      "kind": "bug",
+      "type": "offscreen",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b05-ctabar-offscreen.html",
+      "target": "cta-bar"
+    },
+    {
+      "id": "b06-alerts-offscreen",
+      "kind": "bug",
+      "type": "offscreen",
+      "framework": "vue",
+      "server": "fixtures",
+      "path": "/apps/vue/p5.html?case=b06-alerts-offscreen",
+      "target": "alerts"
+    },
+    {
+      "id": "b07-desc-clipped",
+      "kind": "bug",
+      "type": "clipped-text",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b07-desc-clipped.html",
+      "target": "desc"
+    },
+    {
+      "id": "b08-button-clipped",
+      "kind": "bug",
+      "type": "clipped-text",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=b08-button-clipped",
+      "target": "buy-btn"
+    },
+    {
+      "id": "b09-nav-wrap",
+      "kind": "bug",
+      "type": "nav-wrap",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b09-nav-wrap.html",
+      "target": "main-nav"
+    },
+    {
+      "id": "b10-tabs-wrap",
+      "kind": "bug",
+      "type": "nav-wrap",
+      "framework": "vue",
+      "server": "fixtures",
+      "path": "/apps/vue/p5.html?case=b10-tabs-wrap",
+      "target": "tabs"
+    },
+    {
+      "id": "b11-fixed-header",
+      "kind": "bug",
+      "type": "covered-by-fixed",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b11-fixed-header.html",
+      "target": "page-title"
+    },
+    {
+      "id": "b12-header-grows",
+      "kind": "bug",
+      "type": "covered-by-fixed",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=b12-header-grows",
+      "target": "intro"
+    },
+    {
+      "id": "b13-panel-collapsed",
+      "kind": "bug",
+      "type": "collapsed",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b13-panel-collapsed.html",
+      "target": "stats-body"
+    },
+    {
+      "id": "b14-thumb-collapsed",
+      "kind": "bug",
+      "type": "collapsed",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b14-thumb-collapsed.html",
+      "target": "thumb-img"
+    },
+    {
+      "id": "b15-menu-zindex",
+      "kind": "bug",
+      "type": "occluded",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b15-menu-zindex.html",
+      "target": "menu"
+    },
+    {
+      "id": "b16-dialog-zindex",
+      "kind": "bug",
+      "type": "occluded",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b16-dialog-zindex.html",
+      "target": "dialog"
+    },
+    {
+      "id": "b17-card-misaligned",
+      "kind": "bug",
+      "type": "misaligned",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b17-card-misaligned.html",
+      "target": "card-2"
+    },
+    {
+      "id": "b18-grid-shift",
+      "kind": "bug",
+      "type": "misaligned",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=b18-grid-shift",
+      "target": "card-3"
+    },
+    {
+      "id": "b19-hero-aspect",
+      "kind": "bug",
+      "type": "aspect-ratio",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/b19-hero-aspect.html",
+      "target": "hero-img"
+    },
+    {
+      "id": "b20-avatar-aspect",
+      "kind": "bug",
+      "type": "aspect-ratio",
+      "framework": "vue",
+      "server": "fixtures",
+      "path": "/apps/vue/p5.html?case=b20-avatar-aspect",
+      "target": "team"
+    },
+    {
+      "id": "c01-button-color",
+      "kind": "clean",
+      "type": "color",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c01-button-color.html",
+      "target": null
+    },
+    {
+      "id": "c02-headline-copy",
+      "kind": "clean",
+      "type": "copy",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c02-headline-copy.html",
+      "target": null
+    },
+    {
+      "id": "c03-card-spacing",
+      "kind": "clean",
+      "type": "spacing",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c03-card-spacing.html",
+      "target": null
+    },
+    {
+      "id": "c04-list-item",
+      "kind": "clean",
+      "type": "list-item",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c04-list-item.html",
+      "target": null
+    },
+    {
+      "id": "c05-nav-weight",
+      "kind": "clean",
+      "type": "color",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c05-nav-weight.html",
+      "target": null
+    },
+    {
+      "id": "c06-card-shadow",
+      "kind": "clean",
+      "type": "spacing",
+      "framework": "static",
+      "server": "fixtures",
+      "path": "/p0_5/static/c06-card-shadow.html",
+      "target": null
+    },
+    {
+      "id": "c07-added-row",
+      "kind": "clean",
+      "type": "list-item",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=c07-added-row",
+      "target": null
+    },
+    {
+      "id": "c08-theme-color",
+      "kind": "clean",
+      "type": "color",
+      "framework": "react",
+      "server": "fixtures",
+      "path": "/apps/react/p5.html?case=c08-theme-color",
+      "target": null
+    },
+    {
+      "id": "c09-tab-copy",
+      "kind": "clean",
+      "type": "copy",
+      "framework": "vue",
+      "server": "fixtures",
+      "path": "/apps/vue/p5.html?case=c09-tab-copy",
+      "target": null
+    },
+    {
+      "id": "c10-grid-gap",
+      "kind": "clean",
+      "type": "spacing",
+      "framework": "vue",
+      "server": "fixtures",
+      "path": "/apps/vue/p5.html?case=c10-grid-gap",
+      "target": null
+    }
+  ]
+}

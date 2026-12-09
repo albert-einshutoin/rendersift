@@ -1,0 +1,32 @@
+/* Shared theme for the P0.5 pair fixtures: a small invoicing app ("Ledgerly"). */
+:root {
+  --ink: #17202a; --muted: #5f6b7a; --paper: #f6f7f9; --card: #fff; --line: #dde2e8;
+  --brand: #2453c7; --brand-ink: #fff; --ok: #1f7a4d; --warn: #9a6200; --bad: #b42318;
+  --radius: 8px; --gap: 16px; --header-h: 56px;
+  --sans: 'Inter', system-ui, sans-serif; --serif: 'Source Serif 4', Georgia, serif;
+}
+* { box-sizing: border-box; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.5 var(--sans); }
+header.app { display: flex; align-items: center; gap: 24px; height: var(--header-h); padding: 0 24px; background: #fff; border-bottom: 1px solid var(--line); }
+header.app .brand { font: 700 1.125rem/1 var(--serif); white-space: nowrap; }
+header.app nav { display: flex; gap: 20px; min-width: 0; }
+header.app nav a { color: var(--muted); text-decoration: none; font-size: .9rem; white-space: nowrap; }
+header.app nav a[aria-current] { color: var(--ink); font-weight: 600; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+h1 { font: 700 2rem/1.2 var(--serif); margin: 0 0 12px; }
+h2 { font: 700 1.3rem/1.25 var(--serif); margin: 0 0 8px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.btn { display: inline-block; padding: 8px 16px; border-radius: 6px; border: 0; background: var(--brand); color: var(--brand-ink); font: 600 .9rem/1.2 var(--sans); text-decoration: none; }
+.row { display: flex; gap: var(--gap); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+@media (max-width: 600px) {
+  header.app { padding: 0 12px; gap: 12px; }
+  header.app nav { overflow-x: auto; }
+  main { padding: 16px 12px; }
+  h1 { font-size: 1.6rem; }
+  .row { flex-direction: column; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
