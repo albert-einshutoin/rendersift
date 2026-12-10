@@ -1,6 +1,7 @@
 {
   "name": "p0-next",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "prebuild": "node copy-shared.mjs",
     "build": "next build",

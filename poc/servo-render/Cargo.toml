@@ -3,6 +3,7 @@ name = "servo-render"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "MIT"
 description = "P0 probe: embed Servo (libservo) offscreen and render URLs to PNG"
 
 [dependencies]
