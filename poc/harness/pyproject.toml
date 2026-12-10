@@ -2,6 +2,7 @@
 name = "rendersift-p0"
 version = "0.1.0"
 description = "P0 feasibility harness: Servo (embedded) vs Playwright+Chromium"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
   "playwright==1.65.3",
