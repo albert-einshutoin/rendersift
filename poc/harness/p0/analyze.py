@@ -8,7 +8,7 @@ import pathlib
 import statistics
 from collections import defaultdict
 
-from . import WORK_ROOT, assets, from_portable
+from . import WORK_ROOT, assets, recorded_work_dir
 from .metrics import compare, file_sha, is_blank, load_rgb, pixel_sha
 from .summary import summarize, sync_doc, to_markdown
 
@@ -33,12 +33,13 @@ def num(v):
 
 def run_dir(out: pathlib.Path) -> pathlib.Path:
     """Where this result set's PNGs live: $P0_RUN_DIR; else the work_dir label recorded in environment.json
-    ($RENDERSIFT_WORK_DIR/... or, for results from before P0.7, $P0_CACHE/...); else WORK_ROOT/<run_id>."""
+    ($RENDERSIFT_WORK_DIR/... or, for results from before P0.7, $P0_CACHE/...); else, when no label is recorded
+    or it cannot be resolved (a run written with P0_WORK_DIR elsewhere), WORK_ROOT/<run_id>."""
     if "P0_RUN_DIR" in os.environ:
         return pathlib.Path(os.environ["P0_RUN_DIR"])
     env = json.loads((out / "environment.json").read_text())
     if env.get("work_dir"):
-        return from_portable(env["work_dir"])
+        return recorded_work_dir(env["work_dir"], env["run_id"])
     return WORK_ROOT / env["run_id"]
 
 

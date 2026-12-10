@@ -32,7 +32,7 @@ import numpy as np
 
 from p0.metrics import file_sha, load_rgb
 
-from p0 import from_portable
+from p0 import recorded_work_dir
 
 from . import DOC, PAIRS_FILE, RESULTS
 from .bench import diff_mask
@@ -46,7 +46,7 @@ def read_csv(path: pathlib.Path) -> list[dict]:
 
 
 def resolve_work(label: str) -> pathlib.Path:
-    return from_portable(label)
+    return recorded_work_dir(label, pathlib.PurePosixPath(label).name)
 
 
 def keyset(findings: list[dict]) -> set[tuple[str, str]]:

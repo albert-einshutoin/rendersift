@@ -194,6 +194,34 @@ class P0RunDirTest(unittest.TestCase):
         self.assertEqual(got, pathlib.Path("/nonexistent/override"))
 
 
+class P0WorkDirOverrideReanalysisTest(unittest.TestCase):
+    """A run written with P0_WORK_DIR outside $RENDERSIFT_WORK_DIR and $P0_CACHE records `<outside repo>/<name>`.
+    Re-analysing it with the same P0_WORK_DIR must find that dir (P0, and P0.5/P0.6 via resolve_work)."""
+
+    # Records the label exactly as p0.run / p0_5.run / p0_6.run do, then prints what each analysis resolves.
+    PROBE = ("import json, pathlib, sys; from p0 import run_work_dir, portable; from p0.analyze import run_dir; "
+             "from p0_5.analyze import resolve_work; import p0_6.analyze; "
+             "out = pathlib.Path(sys.argv[1]); work = run_work_dir('r1'); label = portable(work); "
+             "(out / 'environment.json').write_text(json.dumps({'run_id': 'r1', 'work_dir': label})); "
+             "print(label); print(work); print(run_dir(out)); print(resolve_work(label)); "
+             "print(p0_6.analyze.resolve_work(label))")
+
+    def test_runs_written_with_p0_work_dir_resolve_to_it(self):
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="rendersift-p0wd-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        (tmp / "out").mkdir()
+        env = {k: v for k, v in os.environ.items() if k not in ("P0_RUN_DIR", "P0_SERVO_TMP")}
+        env.update(P0_CACHE=str(tmp / "legacy"), RENDERSIFT_WORK_DIR=str(tmp / "work"), P0_WORK_DIR=str(tmp / "custom"))
+        proc = subprocess.run([sys.executable, "-c", self.PROBE, str(tmp / "out")], cwd=HARNESS, env=env,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        label, work, p0_dir, p0_5_dir, p0_6_dir = proc.stdout.splitlines()
+        self.assertEqual(label, "<outside repo>/r1")
+        self.assertEqual(pathlib.Path(work), (tmp / "custom" / "r1").resolve())
+        found = {pathlib.Path(d).resolve() for d in (p0_dir, p0_5_dir, p0_6_dir)}  # same dir; /tmp may be a symlink
+        self.assertEqual(found, {pathlib.Path(work)}, "analysis did not find the P0_WORK_DIR run")
+
+
 class WorkDirTest(unittest.TestCase):
     def test_repo_tree_is_refused(self):
         with self.assertRaises(p0.WorkDirError):

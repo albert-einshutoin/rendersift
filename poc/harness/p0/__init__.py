@@ -58,3 +58,13 @@ def from_portable(label: str) -> pathlib.Path:
         if label.startswith(prefix):
             return root / label.removeprefix(prefix)
     raise ValueError(f"work dir {label!r} is not under ${WORK_DIR_ENV} or $P0_CACHE")
+
+
+def recorded_work_dir(label: str, name: str) -> pathlib.Path:
+    """Work dir of a recorded run, for re-analysis. The label resolves via from_portable() when it can. A label
+    portable() could not map (`<outside repo>/<name>`: P0_WORK_DIR pointed outside both roots) falls back to the
+    configured location, WORK_ROOT/<name>, so re-analysis needs the same P0_WORK_DIR as the run."""
+    try:
+        return from_portable(label)
+    except ValueError:
+        return WORK_ROOT / name
