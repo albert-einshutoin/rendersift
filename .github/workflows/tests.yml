@@ -1,0 +1,65 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  harness:
+    name: harness unittest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: poc/harness
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.4"
+          enable-cache: true
+          cache-dependency-glob: poc/harness/uv.lock
+
+      - name: Keep harness writes out of the repo tree
+        run: |
+          echo "RENDERSIFT_WORK_DIR=$RUNNER_TEMP/rendersift-work" >> "$GITHUB_ENV"
+          echo "P0_CACHE=$RUNNER_TEMP/p0-cache" >> "$GITHUB_ENV"
+
+      - name: Install locked deps
+        run: uv sync --locked
+
+      - name: Compile and import every harness package
+        run: |
+          uv run --locked python - <<'EOF'
+          import compileall, importlib, pathlib, pkgutil, sys
+          pkgs = sorted(p.parent.name for p in pathlib.Path().glob("*/__init__.py"))
+          assert pkgs, "no harness packages found"
+          for pkg in pkgs:
+              if not compileall.compile_dir(pkg, quiet=1):
+                  sys.exit(f"compile failed: {pkg}")
+              importlib.import_module(pkg)
+              for m in pkgutil.iter_modules([pkg]):
+                  importlib.import_module(f"{pkg}.{m.name}")
+          print("compiled and imported:", ", ".join(pkgs))
+          EOF
+
+      - name: Unit tests
+        run: |
+          if ! compgen -G "tests/test*.py" > /dev/null; then
+            echo "::notice::No tests under poc/harness/tests yet; unittest discover skipped."
+            exit 0
+          fi
+          uv run --locked python -m unittest discover -s tests -v
