@@ -160,6 +160,40 @@ class EntryPointWorkDirGuardTest(unittest.TestCase):
                 self.assertFalse(inside.exists(), f"{module} created {inside.name} inside the repo")
 
 
+class P0RunDirTest(unittest.TestCase):
+    """p0.analyze finds PNGs where the run recorded them (environment.json work_dir), not under today's default."""
+
+    PROBE = ("import json, pathlib, sys; from p0 import from_portable; from p0.analyze import run_dir; "
+             "out = pathlib.Path(sys.argv[1]); env = json.loads((out / 'environment.json').read_text()); "
+             "print(run_dir(out)); print(from_portable(env['work_dir']) if 'work_dir' in env else '')")
+
+    def resolve(self, out: pathlib.Path, **extra: str) -> tuple[pathlib.Path, str]:
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="rendersift-rundir-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        env = {k: v for k, v in os.environ.items() if k not in ("P0_WORK_DIR", "P0_RUN_DIR")}
+        env.update(P0_CACHE=str(tmp / "legacy"), RENDERSIFT_WORK_DIR=str(tmp / "work"), **extra)
+        proc = subprocess.run([sys.executable, "-c", self.PROBE, str(out)], cwd=HARNESS, env=env,
+                              capture_output=True, text=True, timeout=60, check=True)
+        got, want = proc.stdout.splitlines()
+        return pathlib.Path(got), want
+
+    def test_committed_p0_results_resolve_to_their_recorded_work_dir(self):
+        got, want = self.resolve(p0.REPO / "poc" / "results")
+        self.assertIn("legacy", want)  # the committed P0 run recorded $P0_CACHE/runs/<run_id>
+        self.assertEqual(got, pathlib.Path(want))
+
+    def test_results_without_a_recorded_work_dir_fall_back_to_the_work_root(self):
+        out = pathlib.Path(tempfile.mkdtemp(prefix="rendersift-out-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(out, ignore_errors=True))
+        (out / "environment.json").write_text('{"run_id": "r1"}')
+        got, _ = self.resolve(out)
+        self.assertEqual((got.parent.name, got.parent.parent.name, got.name), ("runs", "work", "r1"))
+
+    def test_p0_run_dir_env_still_overrides(self):
+        got, _ = self.resolve(p0.REPO / "poc" / "results", P0_RUN_DIR="/nonexistent/override")
+        self.assertEqual(got, pathlib.Path("/nonexistent/override"))
+
+
 class WorkDirTest(unittest.TestCase):
     def test_repo_tree_is_refused(self):
         with self.assertRaises(p0.WorkDirError):

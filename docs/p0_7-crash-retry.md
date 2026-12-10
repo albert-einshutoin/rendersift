@@ -48,7 +48,7 @@ make p0_6-quick
 - **Unset:** the system temp dir (`<tmp>/rendersift`), and the run logs that the variable is unset. That is usually the internal disk, so set the variable for full runs.
 - **Never in the repo:** every entry point that writes under the work dir (`p0.run`, `p0_5.run`, `p0_6.run`, `p0_6.crashes`) checks it first, before it creates anything, and stops with an error when it resolves inside the repo tree. The check is one shared function, `p0.run_work_dir`. `ServoEngine` checks its temp root the same way.
 - **Clean-up:** every `servo-render` process' temp dir is removed once the process has exited, whether it closed normally, was recycled, crashed, or was killed after a timeout. The 10 GiB free-space check still applies to `/` and to the temp root.
-- **Committed results:** `run_meta.json` records the work dir as `$RENDERSIFT_WORK_DIR/runs/<run>`, never as an absolute path. Committed P0/P0.5/P0.6 results still say `$P0_CACHE/runs/<run>`, and the analysis resolves both.
+- **Committed results:** `run_meta.json` records the work dir as `$RENDERSIFT_WORK_DIR/runs/<run>`, never as an absolute path. Committed P0/P0.5/P0.6 results still say `$P0_CACHE/runs/<run>`. The analysis reads that label (P0: `work_dir` in `environment.json`; P0.5/P0.6: `work_dir` in `run_meta.json`) and resolves either prefix, so re-analysis finds the old PNGs under `$P0_CACHE` without extra settings. P0 falls back to `<work dir>/runs/<run_id>` only when no label is recorded, and `P0_RUN_DIR` still overrides.
 - **Not moved:** `$P0_CACHE` (default `<repo>/.p0-cache`, git-ignored) still holds the Servo build (`target/`) and the Playwright browsers. Those are build state, not measurement output. Small result files (`poc/results/`) stay where they were.
 
 ## Test
@@ -68,6 +68,7 @@ It covers:
 - no temp dir left after any of these;
 - an error while recording a job after a successful retry (ENOSPC): the replacement process is still closed and its temp dir removed;
 - each entry point refusing a work dir inside the repo without creating it;
+- P0 re-analysis finding the committed run's PNGs under its recorded `$P0_CACHE` label;
 - the work-dir guard and the path labels.
 
 ## Not done here
