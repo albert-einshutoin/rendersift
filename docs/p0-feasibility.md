@@ -19,7 +19,7 @@ make p0-quick    # smoke run: fewer repetitions, output in /tmp/p0-quick
   - Raw data: `poc/results/` (`runs.csv`, `cases.csv`, `throughput.csv`, `environment.json`).
   - Generated summary: `summary.md` and `summary.json`.
   - Side-by-side images: `docs/p0-assets/`.
-  - Per-run PNGs: under `$P0_CACHE/runs/`. They are not committed.
+  - Per-run PNGs: under `$RENDERSIFT_WORK_DIR/runs/` (unset: the system temp dir; never the repo tree, see [p0_7-crash-retry.md](p0_7-crash-retry.md)). They are not committed.
 - **Duration on the machine below:** 967 s wall-clock (about 16 min) for `./poc/run.sh` with the Servo build, Chromium download and `node_modules` already cached. The benchmark itself took 917.6 s.
 - **First-run build time was not measured.** A cold `cargo build` compiles all of Servo. Expect it to dominate the first run.
 
@@ -289,6 +289,6 @@ The numbers behind these options are in [Key ratios](#key-ratios) and the [per-c
 
   The failed Servo cold runs differ between versions (v1: s01 @1280, s05 @390, v02 @1280) and cold peak RSS moved by under 1%, which points to intermittent crashes rather than specific pages.
 - **b01 was re-rendered after the main run.** Its API-key text was changed to an obviously fake placeholder (`EXAMPLE_NOT_A_REAL_KEY_000…`, same length, so the box still overflows), so that secret scanners don't flag it. b01's warm runs come from run `20261209-123427`. Its diff moved from 0.0323 to 0.0327 at 1280 and from 0.0348 to 0.0354 at 390, still above 2%. The throughput rows still include the original b01 render (1 of 48 pages per level).
-- Paths in `runs.csv` are relative to the run dir, and `environment.json` records `run_id` and `$P0_CACHE`-relative paths. `python -m p0.analyze` finds PNGs under `$P0_CACHE/runs/<run_id>` (override with `P0_RUN_DIR`) and regenerates `poc/results/summary.*`, `cases.csv`, `docs/p0-assets/` and the generated blocks of this report.
+- Paths in `runs.csv` are relative to the run dir, and `environment.json` records `run_id` and `$P0_CACHE`-relative paths. `python -m p0.analyze` finds PNGs in the `work_dir` recorded in `environment.json` (the committed run: `$P0_CACHE/runs/<run_id>`, from before P0.7; new runs: `$RENDERSIFT_WORK_DIR/runs/<run_id>`, or the system temp dir when it is unset). A run written with `P0_WORK_DIR` outside those roots records `<outside repo>/<run_id>`, and the analysis looks under `<P0_WORK_DIR>/<run_id>`, so re-analyse with the same `P0_WORK_DIR`. Override with `P0_RUN_DIR`. It regenerates `poc/results/summary.*`, `cases.csv`, `docs/p0-assets/` and the generated blocks of this report.
 - The diff threshold uses Chromium as ground truth. Where both engines are "acceptable" but different (form controls, anti-aliasing), the threshold counts it against Servo.
 - The fixture set is 24 pages. Category-level numbers come from 4–12 cases each and are indicative, not statistically strong.

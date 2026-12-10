@@ -2,7 +2,8 @@
 
 python -m p0_5.analyze [--out poc/results/p0_5] [--no-docs]
 Reads renders.csv/checks.csv + run_meta.json from --out and the PNGs + detector JSON from the
-run's work dir under $P0_CACHE. Writes cases.csv, findings.csv, determinism.csv, summary.json,
+run's work dir ($RENDERSIFT_WORK_DIR/runs, or $P0_CACHE/runs for results from before P0.7).
+Writes cases.csv, findings.csv, determinism.csv, summary.json,
 summary.md, failure images under docs/p0_5-assets/, and syncs the generated blocks in the doc.
 
 Rules (fixed before the run; see docs/p0_5-bug-detection.md "Method"):
@@ -31,7 +32,9 @@ import numpy as np
 
 from p0.metrics import file_sha, load_rgb
 
-from . import CACHE, DOC, PAIRS_FILE, RESULTS
+from p0 import recorded_work_dir
+
+from . import DOC, PAIRS_FILE, RESULTS
 from .bench import diff_mask
 
 ENGINES = ("servo", "chromium")
@@ -43,9 +46,7 @@ def read_csv(path: pathlib.Path) -> list[dict]:
 
 
 def resolve_work(label: str) -> pathlib.Path:
-    if not label.startswith("$P0_CACHE/"):
-        raise ValueError(f"work dir {label!r} is not under $P0_CACHE")
-    return CACHE / label.removeprefix("$P0_CACHE/")
+    return recorded_work_dir(label, pathlib.PurePosixPath(label).name)
 
 
 def keyset(findings: list[dict]) -> set[tuple[str, str]]:

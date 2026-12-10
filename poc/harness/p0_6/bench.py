@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import pathlib
 import queue
+import re
 import threading
 import time
 
@@ -27,12 +28,19 @@ from p0_5 import stabilize_js
 from p0_5.bench import SETTLE_MS, TIMEOUT_MS, Bench, _f, findings_sha
 from p0_5.engines import chromium_render, servo_job
 
-from . import CHROMIUM, servo_args
+from . import CHROMIUM, DEFAULT_MAX_RETRIES, log, servo_args
 
 JOB_FIELDS = ["label", "job_index", "case", "run", "status", "engine_starts", "recycled", "restart_ms", "t_total_ms",
-              "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads"]
+              "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads", "retries",
+              "crash_reason"]
 TPUT_FIELDS = ["label", "rep", "engine", "parallel", "renders", "failures", "wall_s", "pages_per_min", "peak_rss_bytes"]
 TPUT_RENDER_FIELDS = ["label", "rep", "parallel", "case", "status", "error", "png_sha", "findings_sha", "png"]
+_ABS_PATH = re.compile(r"(?:/[^/\s:'\"]+)+/")
+
+
+def clean_error(text: str) -> str:
+    """Error text safe to commit: panic messages carry absolute source paths; keep only the file name."""
+    return _ABS_PATH.sub("", str(text))[:300].strip()
 
 
 def engine_of(label: str) -> str:
@@ -43,7 +51,7 @@ class ModeBench(Bench):
     """One label (a teardown mode, or chromium): rows under out/, PNGs under work/<label>/."""
 
     def __init__(self, servers, work: pathlib.Path, out: pathlib.Path, label: str, diag_docs: bool = False,
-                 recycle_every: int = 0):
+                 recycle_every: int = 0, max_retries: int = DEFAULT_MAX_RETRIES):
         out.mkdir(parents=True, exist_ok=True)
         for stale in ("renders.csv", "checks.csv", "jobs.csv"):
             (out / stale).unlink(missing_ok=True)
@@ -60,6 +68,9 @@ class ModeBench(Bench):
         self.recycle_every = recycle_every
         self.jobs_on_engine = 0
         self.restart_ms: float | None = None
+        # P0.7: a job whose servo-render died is run again on a fresh process, up to max_retries times.
+        self.max_retries = max_retries
+        self.crash_retries = 0  # retries run in this label's sequential run (sum of the jobs.csv column)
 
     def job(self, engine, phase, mode, case_id, url, w, h, run, stab, probe) -> dict:
         # Same job as P0.5; only the PNG lands under the label so labels never overwrite each other.
@@ -89,15 +100,50 @@ class ModeBench(Bench):
     def run_servo(self, work: list[tuple]) -> None:
         eng = self._new_servo()
         try:
-            self._warmup_servo(eng, work[0])
+            first = work[0]
+            warmup = self.job("servo", "warmup", "x", "warmup", first[5], first[6], first[7], 0, first[9], first[10])
+            eng, res, _ = self._render_retrying(eng, warmup)
+            if res["status"] == "crash":  # not a measured job; the jobs below still get their own retries
+                log(f"{self.label} warmup failed after {self.max_retries} retries: {res['error']}")
             pending = {}
             for item in work:
                 eng = self._servo_one(eng, item, pending)
         finally:
-            eng.close()
+            # self.eng is the newest process. After a crash swap inside _servo_one, an error while recording the
+            # job (e.g. ENOSPC) skips the assignment above, so `eng` can be the dead one; close both.
+            for e in {id(x): x for x in (eng, self.eng) if x is not None}.values():
+                e.close()
+
+    def _render_retrying(self, eng: ServoEngine, job: dict) -> tuple[ServoEngine, dict, int]:
+        """Render `job`; when servo-render dies (signal, unexpected exit, or no answer in time) start a fresh
+        process and run the same job again, up to max_retries times. Returns (live engine, result, retries).
+        Out of retries: status `crash` and the reason of every death. A replacement process that cannot start
+        raises (aborts the run loudly) rather than dropping jobs."""
+        reasons: list[str] = []
+        while True:
+            try:
+                res = eng.render(servo_job(job))
+                self.jobs_on_engine += 1
+                break
+            except ServoProcessError as e:
+                eng.kill()  # also removes the dead process' TMPDIR
+                reasons.append(clean_error(e))
+                retry = len(reasons) <= self.max_retries
+                log(f"{self.label} job {job['id']}: servo-render died ({reasons[-1]}); "
+                    + (f"retry {len(reasons)}/{self.max_retries} on a fresh process" if retry
+                       else f"out of retries ({self.max_retries}), recorded as failed"))
+                eng = self._new_servo()  # the next job needs a live engine either way
+                self.jobs_on_engine = 0
+                if not retry:
+                    res = {"status": "crash", "error": " || ".join(reasons)}
+                    break
+        res["retries"] = min(len(reasons), self.max_retries)
+        self.crash_retries += res["retries"]
+        res["crash_reason"] = " || ".join(reasons)
+        return eng, res, res["retries"]
 
     def _servo_one(self, eng, item, pending):
-        """P0.5's _servo_one plus recycling: the restart runs inside the job's clock."""
+        """P0.5's _servo_one plus recycling and crash retries: restarts and retries run inside the job's clock."""
         phase, mode, case_id, page, variant, url, w, h, run, stab, probe = item
         job = self.job("servo", phase, mode, case_id, url, w, h, run, stab, probe)
         t0 = time.perf_counter()
@@ -107,14 +153,7 @@ class ModeBench(Bench):
             eng = self._new_servo()
             self.jobs_on_engine = 0
             self.restart_ms = (time.perf_counter() - t0) * 1000
-        try:
-            res = eng.render(servo_job(job))
-            self.jobs_on_engine += 1
-        except ServoProcessError as e:
-            res = {"status": "crash", "error": str(e)}
-            eng.kill()
-            eng = self._new_servo()
-            self.jobs_on_engine = 0
+        eng, res, _ = self._render_retrying(eng, job)
         res["t_total_ms"] = (time.perf_counter() - t0) * 1000
         self._done("servo", item, job, res, pending)
         return eng
@@ -135,6 +174,8 @@ class ModeBench(Bench):
             "teardown_ms": _f(res.get("teardown_ms")), "teardown_signal": res.get("teardown_signal") or "",
             "docs_at_start": "" if res.get("docs_at_start") is None else res["docs_at_start"],
             "rss_bytes": rss, "threads": threads,
+            "retries": res.get("retries", 0) if engine != CHROMIUM else "",
+            "crash_reason": res.get("crash_reason") or "",
         })
 
     def _engine_rss(self, engine: str) -> tuple[int, int | str]:

@@ -1,4 +1,4 @@
-.PHONY: p0 p0-quick p0_5 p0_5-quick p0_6 p0_6-quick p0_6-control p0_6-default
+.PHONY: p0 p0-quick p0_5 p0_5-quick p0_6 p0_6-quick p0_6-control p0_6-default test
 
 # Full P0 feasibility benchmark (Servo vs Chromium). See docs/p0-feasibility.md.
 p0:
@@ -28,3 +28,7 @@ p0_6-control:
 # The defaults chosen after P0.6 (--teardown=signal, restart servo-render every 100 jobs) vs the 200 ms baseline.
 p0_6-default:
 	./poc/run_p0_6.sh --phases seq --modes fixed200,default --out ../results/p0_6/default_recycle
+
+# Harness tests (crash retry with a stub engine, work-dir guard); no Servo build needed. See docs/p0_7-crash-retry.md.
+test:
+	cd poc/harness && uv run python -m unittest discover -s tests -v

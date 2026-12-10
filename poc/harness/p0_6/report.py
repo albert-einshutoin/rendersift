@@ -145,8 +145,11 @@ def to_markdown(s: dict) -> str:
         "before + after + diff.", "",
         f"Queue wait per job, median / p90 ms: {', '.join(f'{k} {v}' for k, v in waits.items())}.", "",
         f"Signal outcomes: {signals or 'n/a'}.", "",
-        "Sequential crashes (each restarts servo-render with the same --teardown mode): "
-        + ", ".join(f"{v['label']} {v.get('crashes', 0)}" for v in s["variants"] if v["engine"] == "servo") + ".", "",
+        "Sequential crashes (each restarts servo-render with the same --teardown mode; a job whose process died is "
+        f"retried on a fresh one up to {m.get('max_retries', 0)} time(s), failed jobs = still crashed after that): "
+        + ", ".join(f"{v['label']} {v.get('crashes', 0)} failed, {v.get('crash_retries', 0)} retries "
+                    f"({v.get('retried_ok', 0)} jobs ok on retry)" for v in s["variants"] if v["engine"] == "servo")
+        + ".", "",
         "P0.5's own run-to-run drift under the same criterion (stabilization `full`): "
         + "; ".join(f"{d['engine']} {d['phase']} {d['within']}/{d['cases']} within {s['drift_tolerance']}/255, max "
                     f"{d['max_drift']}{' (' + d['case'] + ')' if d['case'] else ''}" for d in s["p0_5_drift"]) + ".", "",

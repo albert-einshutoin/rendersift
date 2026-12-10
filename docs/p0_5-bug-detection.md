@@ -22,7 +22,7 @@ make p0_5-quick  # smoke run: 4 pairs, 2 P0 pages, 2 runs each, output in /tmp/p
     - `run_meta.json`: the environment.
   - Generated summary: `summary.md` and `summary.json`.
   - Failure images: `docs/p0_5-assets/`.
-  - Per-render PNGs and detector JSON: under `$P0_CACHE/runs/`. They are not committed.
+  - Per-render PNGs and detector JSON: under `$RENDERSIFT_WORK_DIR/runs/` (unset: the system temp dir; never the repo tree, see [p0_7-crash-retry.md](p0_7-crash-retry.md)). They are not committed.
 - **Duration (Apple M4):**
   - **Full benchmark:** 2455 s, about 41 minutes, for 1680 renders per engine, plus about a minute of analysis. The fixed 300 ms settle is the largest single part, 38% of Servo render time and 47% of Chromium render time. See `run_meta.json`.
   - **`make p0_5-quick`:** 6 min 5 s in an independent re-run. Of that, 3 min 24 s was a Servo rebuild and 152 s was the run itself.

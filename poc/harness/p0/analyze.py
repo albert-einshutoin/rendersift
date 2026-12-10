@@ -8,7 +8,7 @@ import pathlib
 import statistics
 from collections import defaultdict
 
-from . import WORK_ROOT, assets
+from . import WORK_ROOT, assets, recorded_work_dir
 from .metrics import compare, file_sha, is_blank, load_rgb, pixel_sha
 from .summary import summarize, sync_doc, to_markdown
 
@@ -32,9 +32,15 @@ def num(v):
 
 
 def run_dir(out: pathlib.Path) -> pathlib.Path:
-    """Where this result set's PNGs live: $P0_RUN_DIR, else <P0_WORK_DIR or $P0_CACHE/runs>/<run_id>."""
+    """Where this result set's PNGs live: $P0_RUN_DIR; else the work_dir label recorded in environment.json
+    ($RENDERSIFT_WORK_DIR/... or, for results from before P0.7, $P0_CACHE/...); else, when no label is recorded
+    or it cannot be resolved (a run written with P0_WORK_DIR elsewhere), WORK_ROOT/<run_id>."""
+    if "P0_RUN_DIR" in os.environ:
+        return pathlib.Path(os.environ["P0_RUN_DIR"])
     env = json.loads((out / "environment.json").read_text())
-    return pathlib.Path(os.environ.get("P0_RUN_DIR", WORK_ROOT / env["run_id"]))
+    if env.get("work_dir"):
+        return recorded_work_dir(env["work_dir"], env["run_id"])
+    return WORK_ROOT / env["run_id"]
 
 
 def load(out: pathlib.Path, work: pathlib.Path):
@@ -170,7 +176,7 @@ if __name__ == "__main__":
     import argparse
 
     from . import REPO
-    ap = argparse.ArgumentParser(description="Re-analyze a result set (PNGs from $P0_RUN_DIR or $P0_CACHE/runs/<run_id>).")
+    ap = argparse.ArgumentParser(description="Re-analyze a result set (PNGs from $P0_RUN_DIR or $RENDERSIFT_WORK_DIR/runs/<run_id>).")
     ap.add_argument("--out", default=str(REPO / "poc/results"))
     ap.add_argument("--assets", default=str(REPO / "docs/p0-assets"))
     ap.add_argument("--doc", default=str(REPO / "docs/p0-feasibility.md"), help="'' to skip the doc sync")

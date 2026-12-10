@@ -14,10 +14,10 @@ make p0_6-control  # extra 8-parallel reps of fixed200 vs none (5 min 22 s); the
 (cd poc/harness && uv run python -m p0_6.analyze)
 make p0_6-default  # the chosen defaults (signal + restart every 100 jobs) vs fixed200, sequential only (26 min)
 (cd poc/harness && uv run python -m p0_6.crashes --modes fixed200,none,signal,deferred,reuse --starts 200)  # crash check (38 min)
-make p0_6-quick    # smoke run: 4 pairs, 2 runs, parallel 1/4, output in a new dir under $P0_CACHE/runs/, printed at start (4 min 23 s)
+make p0_6-quick    # smoke run: 4 pairs, 2 runs, parallel 1/4, output in a new dir under $RENDERSIFT_WORK_DIR/runs/ (P0.7), printed at start (4 min 23 s)
 ```
 
-- **Prerequisites:** the same as P0.5. The analysis compares against the committed P0.5 results and reads their PNGs from `$P0_CACHE/runs/`, so run `make p0_5` first on a fresh machine.
+- **Prerequisites:** the same as P0.5. The analysis compares against the committed P0.5 results and reads their PNGs from the work dir recorded in their `run_meta.json` (`$P0_CACHE/runs/` for the committed ones, `$RENDERSIFT_WORK_DIR/runs/` since P0.7), so run `make p0_5` first on a fresh machine.
 - **Machine:** Apple M4, see `poc/results/p0_6/run_meta.json`.
 - **Outputs (`poc/results/p0_6/`):**
   - `runs/<label>/{renders,checks,jobs}.csv`: per-render rows (P0.5 format) and per-job rows (RSS, threads, teardown time, queue wait).
@@ -102,7 +102,7 @@ Each label ran in **one** `servo-render` process for 600 jobs plus a warmup: 30 
 - Chromium's job end is 73 ms higher in the default-config run than in the main study. That is the background load, or run-to-run variation; it was not separated. Servo's `fixed200` moved by 7 ms between the two runs.
 - **Restart cost:** close + start median 24.0 ms (max 27.6). The job that carries the restart takes 495.3 ms median (max 601.8) against 444.9 ms for other jobs, so a restart adds about 50 ms to one job: the restart itself plus a first job on a cold process. Over 100 jobs that is about 0.5 ms per job.
 - **Memory with restarts:** RSS after each job climbs from about 92 MiB to about 180 MiB within each 100-job process and drops back at the restart (sawtooth, period 100 jobs). Peak sampled RSS was 194.4 MiB, against 519.4 MiB for `fixed200` and 737.5 MiB for Chromium in the same run. Per process, first → highest RSS: 94.0 → 183.7, 91.8 → 182.8, 92.4 → 177.8, 91.4 → 181.1, 92.9 → 179.1, 92.5 → 180.7 MiB. Every 25th job is in `default_recycle/rss_curve.csv`.
-- **Risk the choices carry:** each restart is a new process start, and `signal` crashed 5 times in 200 starts in the crash check, at its first job. With restarts every 100 jobs that is about 0.15 lost jobs per 600 if the rate holds. The harness restarts and records the job as a crash; it does not retry it.
+- **Risk the choices carry:** each restart is a new process start, and `signal` crashed 5 times in 200 starts in the crash check, at its first job. With restarts every 100 jobs that is about 0.15 lost jobs per 600 if the rate holds. The harness restarts and records the job as a crash; it does not retry it. (P0.7: it now retries the job once on a fresh process, see [p0_7-crash-retry.md](p0_7-crash-retry.md).)
 
 ## What broke without the 200 ms
 
@@ -155,7 +155,7 @@ Rows: `poc/results/p0_6/crashes/crashes.csv`.
 - **Earlier partial run** (before the disk fix, not committed): `fixed200` crashed 2/200, also SIGSEGV at the first job, and `none` 0/195. So `fixed200` crashes too; the crash is not something removing the wait introduces.
 - **What is not established:** whether `signal` crashes more often. Its 5/200 is more than the other modes (1 in 800 in this run, 3 in 1195 with the earlier run), but the numbers are small and the modes ran at different times. `signal` polls Servo's memory report from its first job, and could race with font start-up, but that was not tested.
 - **What a crash costs:** the harness restarts `servo-render` in the same `--teardown` mode and records the job as a crash. With a restart every 100 jobs, a 600-job run starts the process 6 times. At 5/200 per start, about 0.15 crashed jobs per 600 jobs are expected.
-- **Disk:** a run before this fix filled the system disk. Servo creates a temp directory per process for client storage (a `reg.sqlite`, about 68 KiB) and never removes it. That alone does not explain the size of the loss, so the real cause is not known. The harness now gives each process its own `TMPDIR` under `$P0_CACHE/tmp/servo/`, removes it when the process exits, and stops if less than 10 GiB is free on the system disk or the cache disk. After 1000 starts no directory was left. Free space on the system disk still fell from 31 to 28 GiB during the run; the crash reports total under 1 MiB, and the rest was not attributed to this harness.
+- **Disk:** a run before this fix filled the system disk. Servo creates a temp directory per process for client storage (a `reg.sqlite`, about 68 KiB) and never removes it. That alone does not explain the size of the loss, so the real cause is not known. The harness now gives each process its own `TMPDIR` under `$P0_CACHE/tmp/servo/` (since P0.7 `$RENDERSIFT_WORK_DIR/tmp/servo/`), removes it when the process exits, and stops if less than 10 GiB is free on the system disk or the cache disk. After 1000 starts no directory was left. Free space on the system disk still fell from 31 to 28 GiB during the run; the crash reports total under 1 MiB, and the rest was not attributed to this harness.
 
 ## Memory over 600 jobs in one process
 
@@ -221,7 +221,7 @@ P0's 1.64x at 8-parallel was measured on other pages and another job shape, so i
 
 ## Open questions for the owner
 
-Decided: Q1 (`signal` by default) and Q2 (restart every 100 jobs), see "Decisions". Still open, and not implemented here:
+Decided: Q1 (`signal` by default) and Q2 (restart every 100 jobs), see "Decisions". The three below were answered after P0.6 (sequential by default, no readiness fix for now, retry a crashed job once; the SIGSEGV cause stays open). See [p0_7-crash-retry.md](p0_7-crash-retry.md).
 
 1. **8-parallel use.** Under x8, some renders have other findings than in sequential runs: `fixed200` 1/960, `none` 7/960, `signal` 1/240, `deferred` 2/240, `reuse` 0/240, Chromium 0/960. Should pre-checks run Servo in parallel at all before this is understood?
 2. **A readiness fix** for those renders, for example waiting for fonts or a stable DOM before the settle. It would change behavior and needs its own measurement at x8.
