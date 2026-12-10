@@ -1,0 +1,158 @@
+{
+ "viewports": [
+  [
+   1280,
+   800
+  ],
+  [
+   390,
+   844
+  ]
+ ],
+ "pages": [
+  {
+   "id": "s01-typography",
+   "category": "static",
+   "path": "/static/s01-typography.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "s02-tables",
+   "category": "static",
+   "path": "/static/s02-tables.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "s03-forms",
+   "category": "static",
+   "path": "/static/s03-forms.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "s04-images",
+   "category": "static",
+   "path": "/static/s04-images.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "s05-article-list",
+   "category": "static",
+   "path": "/static/s05-article-list.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "s06-landing",
+   "category": "static",
+   "path": "/static/s06-landing.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "m01-grid",
+   "category": "modern-css",
+   "path": "/css/m01-grid.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "m02-flex",
+   "category": "modern-css",
+   "path": "/css/m02-flex.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "m03-sticky-responsive",
+   "category": "modern-css",
+   "path": "/css/m03-sticky-responsive.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "m04-webfonts-vars",
+   "category": "modern-css",
+   "path": "/css/m04-webfonts-vars.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "r01-dashboard",
+   "category": "react-vite",
+   "path": "/apps/react/r01-dashboard.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "r02-wizard",
+   "category": "react-vite",
+   "path": "/apps/react/r02-wizard.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "r03-router",
+   "category": "react-vite",
+   "path": "/apps/react/r03-router.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "r04-fetch",
+   "category": "react-vite",
+   "path": "/apps/react/r04-fetch.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "n01-hydration",
+   "category": "nextjs-ssr",
+   "path": "/n01",
+   "server": "next"
+  },
+  {
+   "id": "n02-streaming",
+   "category": "nextjs-ssr",
+   "path": "/n02",
+   "server": "next"
+  },
+  {
+   "id": "v01-board",
+   "category": "vue",
+   "path": "/apps/vue/v01-board.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "v02-settings",
+   "category": "vue",
+   "path": "/apps/vue/v02-settings.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "sr01-orders",
+   "category": "server-rendered",
+   "path": "/sr/sr01-orders",
+   "server": "fixtures"
+  },
+  {
+   "id": "sr02-post",
+   "category": "server-rendered",
+   "path": "/sr/sr02-post",
+   "server": "fixtures"
+  },
+  {
+   "id": "h01-canvas-chart",
+   "category": "heavy-js",
+   "path": "/heavy/h01-canvas-chart.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "h02-iframes-animation",
+   "category": "heavy-js",
+   "path": "/heavy/h02-iframes-animation.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "b01-overflow",
+   "category": "broken-layout",
+   "path": "/broken/b01-overflow.html",
+   "server": "fixtures"
+  },
+  {
+   "id": "b02-overlap-offscreen",
+   "category": "broken-layout",
+   "path": "/broken/b02-overlap-offscreen.html",
+   "server": "fixtures"
+  }
+ ]
+}

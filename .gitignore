@@ -1,0 +1,7 @@
+# P0 heavy local state: cargo target, Playwright browsers, run PNGs
+.p0-cache/
+target/
+.venv/
+__pycache__/
+node_modules/
+.DS_Store

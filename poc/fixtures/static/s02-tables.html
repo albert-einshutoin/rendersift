@@ -1,0 +1,38 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Tables</title>
+<style>
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+caption { caption-side: top; text-align: left; padding: .75rem 1rem; font-weight: 600; }
+th, td { padding: .5rem .9rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+thead th { background: #f4efe2; position: sticky; top: 0; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+tbody tr:nth-child(even) { background: #fcfaf5; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+td.neg { color: var(--accent); }
+tfoot td { font-weight: 700; border-top: 2px solid var(--ink); }
+.status { display: inline-flex; align-items: center; gap: .35rem; }
+.status::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--accent); }
+table.spec { border: 2px solid var(--ink); margin-top: 2rem; width: auto; }
+table.spec td, table.spec th { border: 1px solid var(--line); white-space: normal; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Quarterly service report</h1><p class="muted">Region breakdown, Q3. Figures in thousands.</p>
+<div class="table-wrap"><table><caption>Revenue and incidents by region</caption>
+<thead><tr><th>Region</th><th>Owner</th><th>Status</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Δ QoQ</th><th>Incidents</th></tr></thead>
+<tbody>
+<tr><td>North America</td><td>A. Moreau</td><td><span class="status ok">Healthy</span></td><td class="num">12,480</td><td class="num">13,102</td><td class="num">14,377</td><td class="num">+9.7%</td><td class="num">3</td></tr>
+<tr><td>Europe (West)</td><td>K. Sato</td><td><span class="status ok">Healthy</span></td><td class="num">9,914</td><td class="num">10,008</td><td class="num">10,250</td><td class="num">+2.4%</td><td class="num">1</td></tr>
+<tr><td>Europe (East)</td><td>M. Novak</td><td><span class="status warn">Degraded</span></td><td class="num">3,302</td><td class="num">3,118</td><td class="num">2,960</td><td class="num neg">−5.1%</td><td class="num">7</td></tr>
+<tr><td>Asia Pacific</td><td>L. Chen</td><td><span class="status ok">Healthy</span></td><td class="num">8,776</td><td class="num">9,431</td><td class="num">10,904</td><td class="num">+15.6%</td><td class="num">2</td></tr>
+<tr><td>Japan</td><td>H. Ito</td><td><span class="status ok">Healthy</span></td><td class="num">4,120</td><td class="num">4,290</td><td class="num">4,301</td><td class="num">+0.3%</td><td class="num">0</td></tr>
+<tr><td>Latin America</td><td>R. Alves</td><td><span class="status bad">Outage</span></td><td class="num">2,045</td><td class="num">2,210</td><td class="num">1,874</td><td class="num neg">−15.2%</td><td class="num">12</td></tr>
+<tr><td>Middle East &amp; Africa</td><td>S. Okafor</td><td><span class="status ok">Healthy</span></td><td class="num">1,540</td><td class="num">1,602</td><td class="num">1,733</td><td class="num">+8.2%</td><td class="num">1</td></tr>
+<tr><td>Oceania</td><td>J. Walker</td><td><span class="status warn">Degraded</span></td><td class="num">1,101</td><td class="num">1,066</td><td class="num">1,090</td><td class="num">+2.3%</td><td class="num">4</td></tr>
+</tbody>
+<tfoot><tr><td colspan="3">Total</td><td class="num">43,278</td><td class="num">44,827</td><td class="num">47,489</td><td class="num">+5.9%</td><td class="num">30</td></tr></tfoot>
+</table></div>
+<h2>Plan comparison</h2>
+<table class="spec"><thead><tr><th rowspan="2">Feature</th><th colspan="3">Plan</th></tr><tr><th>Starter</th><th>Team</th><th>Enterprise</th></tr></thead>
+<tbody><tr><td>Seats</td><td>3</td><td>25</td><td>Unlimited</td></tr>
+<tr><td>Retention</td><td>7 days</td><td colspan="2">90 days, or longer on request with a signed addendum</td></tr>
+<tr><td>Support</td><td>Community</td><td>Email</td><td>Dedicated engineer</td></tr></tbody></table>
+</main><footer class="site">Fieldnotes</footer></body></html>

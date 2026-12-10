@@ -1,0 +1,7 @@
+engine,parallel,renders,failures,wall_s,pages_per_min,peak_rss_bytes
+servo,1,48,0,35.32,81.5,241631232
+servo,4,48,0,9.13,315.4,730628096
+servo,8,48,0,5.12,562.9,1251278848
+chromium,1,48,0,30.44,94.6,788037632
+chromium,4,48,0,11.04,260.8,1580171264
+chromium,8,48,0,8.41,342.5,2558443520

@@ -1,0 +1,44 @@
+{
+ "date": "2026-12-09T03:27:16+00:00",
+ "cpu": "Apple M4",
+ "cores": 10,
+ "ram_bytes": 34359738368,
+ "os": "macOS 27.0 (26A428)",
+ "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+ "python": "3.14.5",
+ "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+ "node": "v24.22.1",
+ "servo_crate": "0.8.0",
+ "servo_bin": "$P0_CACHE/target/release/servo-render",
+ "playwright": "1.65.3",
+ "chromium": "159.0.8154.6",
+ "chromium_launch": {
+  "channel": "chromium",
+  "headless": true
+ },
+ "run_id": "20261209-121159",
+ "work_dir": "$P0_CACHE/runs/20261209-121159",
+ "bench_wall_s": 917.6,
+ "cold_runs": 3,
+ "warm_runs": 10,
+ "parallel": [
+  1,
+  4,
+  8
+ ],
+ "pages": 24,
+ "playwright_driver_start_ms": [
+  301.9,
+  127.9,
+  129.2,
+  130.7,
+  128.0,
+  127.8,
+  127.4,
+  122.9,
+  132.1
+ ],
+ "cold_rerun_id": "20261209-131414",
+ "cold_rerun_note": "Cold rows: Chromium (and playwright_driver_start_ms) from run cold_rerun_id; Servo from run servo_cold_rerun_id, where the cold clock stops when servo-render reports png_written on stdout. Both stop at the native PNG on the harness's wall clock; t_cold_total_ms runs until the engine call returned. PNGs were copied into this run_id's dir. Earlier cold rows are kept in poc/results/superseded/.",
+ "servo_cold_rerun_id": "20261209-134853"
+}

@@ -1,0 +1,35 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Changelog</title>
+<style>
+.layout { display: flow-root; }
+aside.toc { float: right; width: 15rem; margin: 0 0 1rem 2rem; padding: 1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); font-size: .875rem; }
+aside.toc ol { padding-left: 1.2rem; margin: .5rem 0 0; }
+.entry { border-left: 3px solid var(--line); padding: 0 0 1.5rem 1.25rem; position: relative; }
+.entry::before { content: ''; position: absolute; left: -7px; top: .45rem; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--paper); }
+.entry time { font: 600 .75rem var(--mono); color: var(--muted); }
+ul.changes { list-style: none; padding: 0; }
+ul.changes li { padding: .2rem 0 .2rem 1.6rem; position: relative; }
+ul.changes li::before { position: absolute; left: 0; font: 700 .7rem var(--mono); top: .45rem; }
+li.add::before { content: 'ADD'; color: var(--ok); } li.fix::before { content: 'FIX'; color: var(--accent-2); } li.rm::before { content: 'DEL'; color: var(--accent); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+dt { font-weight: 600; } dd { margin: 0; }
+ol.nested { counter-reset: item; list-style: none; padding-left: 0; }
+ol.nested li { counter-increment: item; } ol.nested li::before { content: counters(item, ".") ". "; font-weight: 600; }
+ol.nested ol { counter-reset: item; list-style: none; padding-left: 1.25rem; }
+details { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem 1rem; margin: .5rem 0; }
+summary { font-weight: 600; cursor: pointer; }
+@media (max-width: 600px) { aside.toc { float: none; width: auto; margin: 0 0 1rem; } }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main class="layout"><h1>Changelog</h1>
+<aside class="toc"><strong>On this page</strong><ol><li><a href="#v3">3.2.0</a></li><li><a href="#v31">3.1.4</a></li><li><a href="#gloss">Glossary</a></li><li><a href="#mig">Migration</a></li></ol></aside>
+<p>Every release is listed below with the date it shipped. Breaking changes are called out explicitly and come with a migration note. Older releases are archived on the history page.</p>
+<section class="entry" id="v3"><h2>3.2.0</h2><time datetime="2026-11-28">2026-11-28</time>
+<ul class="changes"><li class="add">Viewport presets for common phones and tablets.</li><li class="add">A <code>--wait-for</code> selector option for single-page apps.</li><li class="fix">Fixed clipped focus rings inside scroll containers.</li><li class="rm">Removed the deprecated <code>legacy-diff</code> output format.</li></ul></section>
+<section class="entry" id="v31"><h2>3.1.4</h2><time datetime="2026-10-03">2026-10-03</time>
+<ul class="changes"><li class="fix">Corrected tabular number alignment in reports.</li><li class="fix">Handled empty <code>&lt;title&gt;</code> elements gracefully.</li></ul></section>
+<h2 id="gloss">Glossary</h2>
+<dl><dt>Baseline</dt><dd>The approved screenshot a change is compared against.</dd><dt>Diff ratio</dt><dd>Share of pixels that differ beyond tolerance.</dd><dt>Ready</dt><dd>The moment a page is considered finished rendering.</dd></dl>
+<h2 id="mig">Migration</h2>
+<ol class="nested"><li>Update configuration<ol><li>Rename <code>output</code> to <code>artifacts</code></li><li>Remove <code>legacy-diff</code></li></ol></li><li>Regenerate baselines<ol><li>Run the capture command</li><li>Review and approve</li></ol></li></ol>
+<details open><summary>Why was legacy-diff removed?</summary><p>It produced unstable results across platforms because it relied on lossy compression.</p></details>
+<details><summary>Can I pin an older version?</summary><p>Yes, via the lockfile.</p></details>
+</main><footer class="site">Fieldnotes</footer></body></html>

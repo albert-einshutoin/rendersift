@@ -1,0 +1,31 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Images</title>
+<style>
+.hero { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 7; }
+.hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero figcaption { position: absolute; left: 1rem; bottom: 1rem; color: #fff; background: rgb(0 0 0 / .45); padding: .35rem .7rem; border-radius: 4px; font-size: .8rem; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .75rem; margin-top: 1.5rem; }
+.gallery figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.gallery figcaption { font-size: .75rem; padding: .4rem .6rem; color: var(--muted); }
+.gallery figure:nth-child(2) img { filter: grayscale(1) contrast(1.1); }
+.gallery figure:nth-child(3) img { object-position: left top; border-radius: 50% / 20%; }
+.row { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap; }
+.avatar { width: 64px; height: 64px; border-radius: 50%; box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--accent); }
+.bg-tile { width: 14rem; height: 7rem; border-radius: var(--radius); background: url(/img/tile-3.webp) center / cover, #ccc; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
+.inline-svg { width: 60px; height: 60px; }
+.broken { width: 160px; height: 90px; border: 1px dashed var(--muted); }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Field gallery</h1>
+<figure class="hero" style="margin:0"><img src="/img/hero.jpg" width="1600" height="700" alt="Generated mountain landscape"><figcaption>Hero · JPEG, object-fit: cover</figcaption></figure>
+<div class="gallery">
+<figure><img src="/img/tile-0.jpg" width="480" height="360" alt=""><figcaption>JPEG</figcaption></figure>
+<figure><img src="/img/tile-1.webp" width="480" height="360" alt=""><figcaption>WebP + grayscale filter</figcaption></figure>
+<figure><img src="/img/tile-2.jpg" width="480" height="360" alt=""><figcaption>Elliptical border-radius</figcaption></figure>
+<figure><picture><source srcset="/img/tile-avif.avif" type="image/avif"><img src="/img/tile-4.jpg" width="480" height="360" alt=""></picture><figcaption>&lt;picture&gt; AVIF with JPEG fallback</figcaption></figure>
+<figure><img src="/img/tile-5.webp" width="480" height="360" alt="" loading="lazy"><figcaption>loading=lazy</figcaption></figure>
+</div>
+<div class="row"><img class="avatar" src="/img/avatar.png" width="64" height="64" alt="Avatar"><img src="/img/logo.svg" width="120" height="40" alt="Logo (SVG)">
+<svg class="inline-svg" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="#1f5fb4" stroke-width="6" stroke-dasharray="120 44" transform="rotate(-90 30 30)"/><text x="30" y="35" text-anchor="middle" font-size="14" font-family="Inter" font-weight="700">73%</text></svg>
+<div class="bg-tile" role="img" aria-label="CSS background image"></div>
+<img class="broken" src="/img/does-not-exist.png" alt="Missing image alt text"></div>
+</main><footer class="site">Fieldnotes</footer></body></html>

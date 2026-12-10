@@ -1,0 +1,38 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Forms</title>
+<style>
+form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; max-width: 46rem; background: #fff; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); }
+fieldset { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem 1rem 1rem; }
+legend { font-weight: 600; padding: 0 .35rem; }
+label { display: block; font-size: .8125rem; font-weight: 600; margin-bottom: .3rem; }
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], select, textarea { width: 100%; font: inherit; padding: .55rem .7rem; border: 1px solid #cfc6b2; border-radius: 4px; background: #fffdf8; }
+input:focus { outline: 3px solid #9cc0f0; }
+input:invalid { border-color: var(--accent); }
+.full { grid-column: 1 / -1; }
+.hint { font-size: .75rem; color: var(--muted); margin-top: .25rem; }
+.error { font-size: .75rem; color: var(--accent); margin-top: .25rem; }
+.choices label { display: inline-flex; align-items: center; gap: .35rem; font-weight: 400; margin-right: 1rem; }
+.actions { grid-column: 1 / -1; display: flex; gap: .75rem; justify-content: flex-end; }
+button { font: 600 .9rem var(--sans); padding: .6rem 1.1rem; border-radius: 4px; border: 1px solid var(--ink); background: #fff; }
+button.primary { background: var(--ink); color: #fff; }
+button:disabled { opacity: .45; }
+progress, meter { width: 100%; }
+@media (max-width: 600px) { form { grid-template-columns: 1fr; } }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Create your workspace</h1><p class="muted">Step 2 of 3 — account details.</p>
+<form onsubmit="return false">
+<div><label for="fn">First name</label><input id="fn" type="text" value="Aiko" autocomplete="given-name"></div>
+<div><label for="ln">Last name</label><input id="ln" type="text" placeholder="Family name"></div>
+<div class="full"><label for="em">Work email</label><input id="em" type="email" value="not-an-email" required><div class="error">Enter a valid email address.</div></div>
+<div><label for="pw">Password</label><input id="pw" type="password" value="hunter2hunter2"><div class="hint">At least 12 characters.</div></div>
+<div><label for="seats">Seats</label><input id="seats" type="number" min="1" max="500" value="12"></div>
+<div><label for="plan">Plan</label><select id="plan"><option>Starter</option><option selected>Team</option><option>Enterprise</option></select></div>
+<div><label for="start">Start date</label><input id="start" type="date" value="2026-12-01"></div>
+<fieldset><legend>Notifications</legend><div class="choices">
+<label><input type="checkbox" checked> Weekly digest</label><label><input type="checkbox"> Incident alerts</label><label><input type="checkbox" disabled> SMS (unavailable)</label></div>
+<div class="choices" style="margin-top:.5rem"><label><input type="radio" name="tz" checked> UTC</label><label><input type="radio" name="tz"> Local time</label></div></fieldset>
+<div class="full"><label for="notes">Anything else?</label><textarea id="notes" rows="3">We migrate from a self-hosted setup in January.</textarea></div>
+<div><label>Setup progress</label><progress value="0.66"></progress></div>
+<div><label>Storage used</label><meter min="0" max="100" low="60" high="85" value="72"></meter></div>
+<div class="full"><label for="range">Retention (days)</label><input id="range" type="range" min="7" max="90" value="30" style="width:100%"></div>
+<div class="actions"><button type="button" disabled>Back</button><button type="button">Save draft</button><button class="primary">Continue</button></div>
+</form></main><footer class="site">Fieldnotes</footer></body></html>

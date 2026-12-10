@@ -1,0 +1,34 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Typography</title>
+<style>
+article { max-width: 42rem; font-family: var(--serif); font-size: 1.125rem; line-height: 1.7; hyphens: auto; }
+article p:first-of-type::first-letter { float: left; font: 700 3.6em/0.8 'Playfair Display', serif; padding: .08em .1em 0 0; color: var(--accent); }
+.lede { font-size: 1.3rem; color: var(--muted); font-style: italic; }
+blockquote { margin: 1.5rem 0; padding: .25rem 1.25rem; border-left: 4px solid var(--accent); font-style: italic; }
+.small-caps { font-variant: small-caps; letter-spacing: .04em; }
+.ja { font-family: 'Noto Sans JP', sans-serif; font-size: 1rem; line-height: 1.9; }
+.columns { column-count: 2; column-gap: 2rem; font-family: var(--sans); font-size: .95rem; }
+@media (max-width: 600px) { .columns { column-count: 1; } }
+abbr { text-decoration: underline dotted; }
+sup, sub { font-size: .7em; }
+mark { background: #ffe58a; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><article>
+<p class="tag">Essay · 8 min read</p>
+<h1>On the quiet craft of setting type for screens</h1>
+<p class="lede">Good typography is invisible until it fails, and then it is all anyone can see.</p>
+<p>Long before the first browser shipped, compositors argued about the measure of a line. A comfortable line holds somewhere between forty-five and seventy-five characters; any shorter and the eye hops too often, any longer and it loses its way back. Screens inherited the rule but not the discipline, and so we spend a great deal of effort teaching layout engines what lead type knew by weight.</p>
+<p>The <abbr title="Cascading Style Sheets">CSS</abbr> model gives us <code>line-height</code>, <code>letter-spacing</code>, <code>font-feature-settings</code> and the occasional <span class="small-caps">small capitals</span>. It also gives us footnotes by way of <sup>1</sup> and chemical formulas such as H<sub>2</sub>O, and the <mark>highlighted passage</mark> that every reader of a shared document eventually meets.</p>
+<blockquote>Typography exists to honor content. Ligatures like “ffi”, “fl” and “fj” should form on their own, and quotes should curl — “like this,” not "like this."</blockquote>
+<h2>Numbers, dashes and rhythm</h2>
+<p>Tabular figures align in columns: <span style="font-variant-numeric: tabular-nums">1,111.11 — 8,888.88 — 0,000.01</span>. Old-style figures sit within the text: <span style="font-variant-numeric: oldstyle-nums">1984, 2026, 3.14159</span>. An en dash joins ranges (pages 12–19), an em dash marks a break — like this one — and a hyphen joins compound-modifiers.</p>
+<div class="columns"><p>Multi-column text flows top to bottom and then across, which is natural for newspapers but awkward on screens that scroll. It still has its uses: short glossaries, credits, and sidebars that would otherwise leave a column of white beside them. The balance between columns is computed by the layout engine, and different engines balance differently.</p><p>Widows and orphans are lonely lines stranded at the top or bottom of a column. CSS offers <code>widows</code> and <code>orphans</code> properties, but support varies, and the result is a useful probe of how faithfully an engine follows the fragmentation spec.</p></div>
+<h2>日本語の組版</h2>
+<p class="ja">日本語の文章では、句読点やかっこの扱いが読みやすさを大きく左右します。行頭に「、」や「。」が来ないようにする禁則処理は、ブラウザごとに細かな違いがあります。この段落は、和文と English が混在する場合の行の高さと字間を確認するためのものです。</p>
+<h3>Code in prose</h3>
+<pre>fn measure(line: &amp;str) -&gt; usize {
+    line.chars().filter(|c| !c.is_whitespace()).count()
+}</pre>
+<p class="muted"><em>Set in Source Serif 4, Inter and JetBrains Mono.</em> <strong>Bold</strong>, <em>italic</em>, <strong><em>both</em></strong>, <s>struck</s>, <u>underlined</u>, <kbd>Ctrl</kbd>+<kbd>K</kbd>.</p>
+</article></main>
+<footer class="site">Fieldnotes — a fixture page for the RenderSift P0 study.</footer>
+</body></html>

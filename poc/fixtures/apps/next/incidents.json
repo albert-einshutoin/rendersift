@@ -1,0 +1,6 @@
+{"incidents": [
+ {"id": 31, "sev": 1, "started": "2026-11-21 03:12 UTC", "title": "Capture workers stuck on font loading", "summary": "A headless shell update waited forever for web fonts; captures timed out for 47 minutes. Rolled back the image."},
+ {"id": 30, "sev": 2, "started": "2026-11-09 14:40 UTC", "title": "Diff service returned stale baselines", "summary": "Cache keys ignored viewport size, so mobile diffs compared against desktop baselines."},
+ {"id": 29, "sev": 3, "started": "2026-10-30 08:05 UTC", "title": "Slow PR comments", "summary": "GitHub API rate limiting delayed comment posting by up to 20 minutes."},
+ {"id": 28, "sev": 2, "started": "2026-10-12 19:55 UTC", "title": "Japanese text rendered as tofu", "summary": "The worker image lacked CJK fonts; pages fell back to missing glyphs. Bundled Noto Sans JP."}
+]}

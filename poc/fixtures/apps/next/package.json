@@ -1,0 +1,10 @@
+{
+  "name": "p0-next",
+  "private": true,
+  "scripts": {
+    "prebuild": "node copy-shared.mjs",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": { "next": "16.5.1", "react": "19.3.1", "react-dom": "19.3.1" }
+}

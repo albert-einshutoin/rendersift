@@ -1,0 +1,23 @@
+<!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/shared/site.css"><title>Pricing (overflow bug)</title>
+<style>
+/* Realistic regressions an agent might ship: fixed widths, nowrap, long unbroken strings. */
+.plans { display: flex; gap: 1rem; }
+.plan { flex: 0 0 340px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; }
+.plan h2 { margin-top: 0; }
+.price { font: 700 2.4rem/1 Inter, sans-serif; white-space: nowrap; }
+.token { font-family: 'JetBrains Mono', monospace; background: #f1ead9; padding: .4rem; display: block; }
+.toolbar { display: flex; gap: .5rem; white-space: nowrap; margin: 1rem 0; }
+.toolbar button { padding: .5rem 1.2rem; border: 1px solid var(--line); background: #fff; border-radius: 6px; font: inherit; }
+table { width: 900px; border-collapse: collapse; } td, th { border: 1px solid var(--line); padding: .4rem; }
+</style></head><body><header class="site"><span class="brand">Fieldnotes</span><nav aria-label="Main"><a href="#">Guides</a><a href="#" aria-current="page">Reference</a><a href="#">Changelog</a><a href="#">About</a></nav></header>
+<main><h1>Choose a plan</h1>
+<div class="toolbar"><button>Monthly</button><button>Yearly (save 20%)</button><button>Compare all features</button><button>Talk to sales</button><button>Download PDF</button></div>
+<div class="plans">
+<section class="plan"><h2>Starter</h2><div class="price">$0 / month</div><p>For side projects.</p></section>
+<section class="plan"><h2>Team</h2><div class="price">$29 / seat / month</div><p>Shared workspaces and review queues.</p></section>
+<section class="plan"><h2>Enterprise</h2><div class="price">Contact us</div><p>SSO, audit log, regional hosting.</p></section>
+</div>
+<h2>API key</h2><code class="token">EXAMPLE_NOT_A_REAL_KEY_0000000000000000000000000000000000000000000000000</code>
+<h2>Limits</h2><table><tr><th>Plan</th><th>Renders / day</th><th>Parallel workers</th><th>Artifact retention</th><th>Support</th></tr>
+<tr><td>Starter</td><td>500</td><td>1</td><td>7 days</td><td>Community</td></tr><tr><td>Team</td><td>20,000</td><td>8</td><td>90 days</td><td>Email, 1 business day</td></tr></table>
+</main></body></html>

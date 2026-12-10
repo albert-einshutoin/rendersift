@@ -1,0 +1,5 @@
+{
+ "throughput": {
+  "chromium/8": "Lower bound. During the Chromium ×8 run the RSS sampler thread stopped on a macOS sysctl(KERN_PROCARGS2) permission error raised by a short-lived Chromium helper, so later samples are missing. The sampler now skips unreadable processes, but this row was not re-run."
+ }
+}

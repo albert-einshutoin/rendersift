@@ -1,0 +1,238 @@
+{
+ "flash": "Order #10489 marked as refunded.",
+ "total": 431,
+ "filters": [
+  "all",
+  "paid",
+  "pending",
+  "refunded"
+ ],
+ "active": "paid",
+ "orders": [
+  {
+   "id": 10480,
+   "customer": "Aiko Tanaka",
+   "placed": "2026-11-01 09:00",
+   "status": "paid",
+   "total": 19.9,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10483,
+   "customer": "Ben Ortiz",
+   "placed": "2026-11-02 10:07",
+   "status": "paid",
+   "total": 57.21,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10486,
+   "customer": "Chloé Martin",
+   "placed": "2026-11-03 11:14",
+   "status": "pending",
+   "total": 94.52,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10489,
+   "customer": "Dmitri Volkov",
+   "placed": "2026-11-04 12:21",
+   "status": "refunded",
+   "total": 131.83,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10492,
+   "customer": "Esi Mensah",
+   "placed": "2026-11-05 13:28",
+   "status": "paid",
+   "total": 169.14,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10495,
+   "customer": "Farah Haddad",
+   "placed": "2026-11-06 14:35",
+   "status": "paid",
+   "total": 206.45,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10498,
+   "customer": "Gustav Lind",
+   "placed": "2026-11-07 15:42",
+   "status": "paid",
+   "total": 243.76,
+   "currency": "USD",
+   "note": "gift wrap, ship after the 12th"
+  },
+  {
+   "id": 10501,
+   "customer": "Hana Kim",
+   "placed": "2026-11-08 16:49",
+   "status": "pending",
+   "total": 281.07,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10504,
+   "customer": "Ivan Petrov",
+   "placed": "2026-11-09 17:56",
+   "status": "refunded",
+   "total": 318.38,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10507,
+   "customer": "Jun Watanabe",
+   "placed": "2026-11-10 09:03",
+   "status": "paid",
+   "total": 355.69,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10510,
+   "customer": "Kofi Boateng",
+   "placed": "2026-11-11 10:10",
+   "status": "paid",
+   "total": 393.0,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10513,
+   "customer": "Lucía Gómez",
+   "placed": "2026-11-12 11:17",
+   "status": "paid",
+   "total": 430.31,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10516,
+   "customer": "Aiko Tanaka",
+   "placed": "2026-11-13 12:24",
+   "status": "pending",
+   "total": 467.62,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10519,
+   "customer": "Ben Ortiz",
+   "placed": "2026-11-14 13:31",
+   "status": "refunded",
+   "total": 24.93,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10522,
+   "customer": "Chloé Martin",
+   "placed": "2026-11-15 14:38",
+   "status": "paid",
+   "total": 62.24,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10525,
+   "customer": "Dmitri Volkov",
+   "placed": "2026-11-16 15:45",
+   "status": "paid",
+   "total": 99.55,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10528,
+   "customer": "Esi Mensah",
+   "placed": "2026-11-17 16:52",
+   "status": "paid",
+   "total": 136.86,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10531,
+   "customer": "Farah Haddad",
+   "placed": "2026-11-18 17:59",
+   "status": "pending",
+   "total": 174.17,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10534,
+   "customer": "Gustav Lind",
+   "placed": "2026-11-19 09:06",
+   "status": "refunded",
+   "total": 211.48,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10537,
+   "customer": "Hana Kim",
+   "placed": "2026-11-20 10:13",
+   "status": "paid",
+   "total": 248.79,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10540,
+   "customer": "Ivan Petrov",
+   "placed": "2026-11-21 11:20",
+   "status": "paid",
+   "total": 286.1,
+   "currency": "EUR",
+   "note": ""
+  },
+  {
+   "id": 10543,
+   "customer": "Jun Watanabe",
+   "placed": "2026-11-22 12:27",
+   "status": "paid",
+   "total": 323.41,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10546,
+   "customer": "Kofi Boateng",
+   "placed": "2026-11-23 13:34",
+   "status": "pending",
+   "total": 360.72,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10549,
+   "customer": "Lucía Gómez",
+   "placed": "2026-11-24 14:41",
+   "status": "refunded",
+   "total": 398.03,
+   "currency": "USD",
+   "note": ""
+  },
+  {
+   "id": 10552,
+   "customer": "Aiko Tanaka",
+   "placed": "2026-11-25 15:48",
+   "status": "paid",
+   "total": 435.34,
+   "currency": "EUR",
+   "note": ""
+  }
+ ]
+}

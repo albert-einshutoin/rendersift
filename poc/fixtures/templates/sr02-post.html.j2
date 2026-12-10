@@ -1,0 +1,7 @@
+{% extends "base.html.j2" %}{% block title %}{{ post.title }}{% endblock %}
+{% block body %}<article class="post"><h1>{{ post.title }}</h1><p class="meta">By {{ post.author }} · {{ post.date }} · {{ post.minutes }} min read · {% for t in post.tags %}<span class="tag">{{ t }}</span> {% endfor %}</p>
+{% for para in post.body %}<p>{{ para }}</p>{% endfor %}
+<blockquote>{{ post.quote }}</blockquote>
+<section class="comments"><h2>{{ comments|length }} comments</h2>
+{% for c in comments %}<div class="comment{{ ' reply' if c.reply else '' }}"><img src="/img/avatar.png" width="40" height="40" alt=""><div><strong>{{ c.name }}</strong> <span class="meta">{{ c.when }}</span><p>{{ c.text }}</p></div></div>{% endfor %}
+</section></article>{% endblock %}

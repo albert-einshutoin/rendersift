@@ -1,0 +1,41 @@
+{
+ "flash": "",
+ "post": {
+  "title": "What 'done rendering' really means",
+  "author": "M. Sato",
+  "date": "2026-11-30",
+  "minutes": 6,
+  "tags": [
+   "rendering",
+   "ci",
+   "review"
+  ],
+  "body": [
+   "Every pull request in our monorepo now ships with a rendered before/after of the screens it touches. The interesting part was not taking screenshots — it was deciding when a page is actually finished.",
+   "Pages that look done at the load event are often still fetching data, swapping fonts, or running an intro transition. We ended up with an explicit ready signal per route, and a fallback heuristic for pages that never set one.",
+   "Determinism mattered more than raw speed. A diff that flickers between runs trains reviewers to ignore it, which is worse than having no diff at all.",
+   "日本語の段落も混ぜておく。描画の完了判定は、ページごとに明示的なシグナルを持たせるのが結局いちばん確実だった。"
+  ],
+  "quote": "A flaky diff is worse than no diff."
+ },
+ "comments": [
+  {
+   "name": "Rui",
+   "when": "2 days ago",
+   "text": "How do you handle pages with infinite animations?",
+   "reply": false
+  },
+  {
+   "name": "Author",
+   "when": "2 days ago",
+   "text": "We freeze them with a reduced-motion stylesheet during capture.",
+   "reply": true
+  },
+  {
+   "name": "Priya",
+   "when": "yesterday",
+   "text": "Did you compare engines? We saw font hinting differences dominate the diff.",
+   "reply": false
+  }
+ ]
+}
