@@ -1,12 +1,16 @@
 """Client for poc/servo-render: one long-lived process = one warm Servo engine."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
 import subprocess
 import threading
 import time
+
+import shutil
+import tempfile
 
 import psutil
 
@@ -16,6 +20,28 @@ SERVO_BIN = pathlib.Path(os.environ.get(
     "P0_SERVO_BIN", CACHE / "target" / "release" / "servo-render"))
 STARTUP_TIMEOUT_S = 60
 RESULT_GRACE_S = 30  # beyond the job's own timeout before we declare the process hung
+# Servo puts its HTTP disk cache and client storage in tempfile dirs it never removes when the process
+# exits, so every servo-render start leaked a dir in $TMPDIR (1,000 short-lived starts filled the system
+# disk). Each process gets its own TMPDIR under this root, deleted once the process has exited.
+SERVO_TMP_ROOT = pathlib.Path(os.environ.get("P0_SERVO_TMP", CACHE / "tmp" / "servo"))
+MIN_FREE_BYTES = 10 * 2**30  # refuse to start servo-render when the system disk or the tmp root has less
+# P0/P0.5 behavior. servo-render's own default is `signal` since P0.6; P0/P0.5 reproductions pin this.
+LEGACY_ARGS = ("--teardown=fixed200",)
+
+
+class DiskSpaceError(SystemExit):
+    pass
+
+
+def check_disk(*paths: os.PathLike | str) -> None:
+    """Abort the run (not just this job) when the system disk, or any of `paths`, has < 10 GiB free."""
+    for p in ("/", SERVO_TMP_ROOT, *paths):
+        p = pathlib.Path(p)
+        while not p.exists():
+            p = p.parent
+        free = shutil.disk_usage(p).free
+        if free < MIN_FREE_BYTES:
+            raise DiskSpaceError(f"only {free / 2**30:.1f} GiB free on the disk holding {p}; need 10 GiB")
 
 
 class ServoProcessError(RuntimeError):
@@ -23,19 +49,29 @@ class ServoProcessError(RuntimeError):
 
 
 class ServoEngine:
-    def __init__(self):
+    def __init__(self, args: tuple[str, ...] | None = None):
+        """`args` go to servo-render (P0.6: `--teardown=<mode>`, `--diag-docs`); None = P0/P0.5 behavior
+        (`--teardown=fixed200`), () = servo-render's own defaults."""
+        check_disk()
+        SERVO_TMP_ROOT.mkdir(parents=True, exist_ok=True)
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="servo-render-", dir=SERVO_TMP_ROOT))
         self.t_spawn = time.perf_counter()
         self.proc = subprocess.Popen(
-            [str(SERVO_BIN)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, bufsize=1,
+            [str(SERVO_BIN), *(LEGACY_ARGS if args is None else args)], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+            env={**os.environ, "TMPDIR": f"{self.tmp}/"},
         )
         self.ps = psutil.Process(self.proc.pid)
         self.stderr_tail: list[str] = []
         threading.Thread(target=self._drain_stderr, daemon=True).start()
-        ready = self._read_line(STARTUP_TIMEOUT_S)
-        ready.pop("_t_arrived", None)
-        if ready.get("event") != "ready":
-            raise ServoProcessError(f"unexpected first line: {ready}")
+        try:
+            ready = self._read_line(STARTUP_TIMEOUT_S)
+            ready.pop("_t_arrived", None)
+            if ready.get("event") != "ready":
+                raise ServoProcessError(f"unexpected first line: {ready}")
+        except BaseException:
+            self.kill()
+            raise
         self.init_ms = ready["init_ms"]
 
     def _drain_stderr(self):
@@ -60,8 +96,14 @@ class ServoEngine:
         return {**json.loads(line), "_t_arrived": arrived}
 
     def render(self, job: dict) -> dict:
-        self.proc.stdin.write(json.dumps(job) + "\n")
-        self.proc.stdin.flush()
+        try:
+            self.proc.stdin.write(json.dumps(job) + "\n")
+            self.proc.stdin.flush()
+        except OSError as e:  # died between jobs: report it like a death mid-job, so callers restart
+            with contextlib.suppress(OSError):
+                self.proc.stdin.close()
+            code = self.proc.wait(timeout=10)
+            raise ServoProcessError(f"servo-render exited with code {code} before the job: {e}") from e
         deadline = time.perf_counter() + job["timeout_ms"] / 1000 * 2 + RESULT_GRACE_S
         t_png = None
         while True:
@@ -83,8 +125,14 @@ class ServoEngine:
                 self.proc.wait(timeout=15)
             except (subprocess.TimeoutExpired, OSError):
                 self.kill()
+        self._remove_tmp()
 
     def kill(self):
         if self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait()
+        self._remove_tmp()
+
+    def _remove_tmp(self):
+        if self.proc.poll() is not None:  # only once the process is gone
+            shutil.rmtree(self.tmp, ignore_errors=True)

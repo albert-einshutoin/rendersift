@@ -1,0 +1,58 @@
+{
+  "work_dir": "$P0_CACHE/runs/p0_6-20261209-231001",
+  "phases": [
+    "tput"
+  ],
+  "quick": false,
+  "runs": 5,
+  "modes": [
+    "fixed200",
+    "none"
+  ],
+  "seq_labels": [
+    "fixed200",
+    "none",
+    "fixed200_end",
+    "chromium"
+  ],
+  "diag_labels": [
+    "fixed200",
+    "none"
+  ],
+  "parallel": [
+    8
+  ],
+  "tput_reps": 6,
+  "pairs": 30,
+  "viewports": [
+    [
+      1280,
+      800
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "labels": {},
+  "environment": {
+    "date": "2026-12-09T14:15:23+00:00",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_bytes": 34359738368,
+    "os": "macOS 27.0 (26A428)",
+    "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.14.5",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "node": "v24.22.1",
+    "servo_crate": "0.8.0",
+    "servo_bin": "$P0_CACHE/target-p06/release/servo-render",
+    "playwright": "1.65.3",
+    "chromium": "159.0.8154.6",
+    "chromium_launch": {
+      "channel": "chromium",
+      "headless": true
+    }
+  },
+  "bench_wall_s": 321.9
+}

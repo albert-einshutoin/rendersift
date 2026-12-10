@@ -13,6 +13,8 @@ servo = { version = "=0.8.0", default-features = false, features = [
   "brotli-compression-stream",
   "subtlecrypto",
 ] }
+# P0.6: `GenericCallback` for `Servo::create_memory_report` (same version servo 0.8.0 depends on).
+servo-base = "=0.8.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 dpi = "0.1"
 url = "2.5"

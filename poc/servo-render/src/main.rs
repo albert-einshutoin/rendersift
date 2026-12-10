@@ -20,8 +20,22 @@
 //! - `stabilize_js` is evaluated once the marker is seen, before the settle wait.
 //! - `probe_js` is evaluated after the settled capture; it must return a string, which is
 //!   passed back as `probe_result` (the layout detector returns JSON text).
+//!
+//! P0.6 (teardown study): `--teardown=<mode>` picks what happens after each job. The default is
+//! `signal` (user decision after P0.6); the P0/P0.5 harnesses pass `--teardown=fixed200`, so their
+//! reproductions are unchanged.
+//! - `fixed200`: drop the WebView, then spin the event loop for a fixed 200 ms (P0/P0.5 behavior).
+//! - `none`: drop the WebView and return at once (teardown runs during the next job).
+//! - `signal`: drop the WebView, then spin until Servo's memory report lists no live document
+//!   (bounded by `SIGNAL_TIMEOUT`); see `live_documents`.
+//! - `deferred`: like `fixed200`, but the result line is written before the 200 ms spin.
+//! - `reuse`: keep one WebView per viewport size and navigate it (`WebView::load`) per job,
+//!   with `session_history_max_length = 0` so the previous document is discarded.
+//!
+//! `--diag-docs` adds `docs_at_start` (live documents when the job starts) to every result.
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -29,15 +43,65 @@ use std::time::{Duration, Instant};
 
 use dpi::PhysicalSize;
 use serde::{Deserialize, Serialize};
+use servo::profile_traits::mem::MemoryReportResult;
 use servo::{
     ConsoleLogLevel, EventLoopWaker, JSValue, JavaScriptEvaluationError, LoadStatus, Preferences,
     RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebView,
     WebViewBuilder, WebViewDelegate,
 };
+use servo_base::generic_channel::GenericCallback;
 use url::Url;
 
 const READY_POLL: Duration = Duration::from_millis(50);
 const MAX_WAKE_WAIT: Duration = Duration::from_millis(5);
+const FIXED_TEARDOWN: Duration = Duration::from_millis(200);
+const SIGNAL_TIMEOUT: Duration = Duration::from_millis(1000);
+const SIGNAL_POLL: Duration = Duration::from_millis(5);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Teardown {
+    Fixed200,
+    None,
+    Signal,
+    Deferred,
+    Reuse,
+}
+
+impl Teardown {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "fixed200" => Self::Fixed200,
+            "none" => Self::None,
+            "signal" => Self::Signal,
+            "deferred" => Self::Deferred,
+            "reuse" => Self::Reuse,
+            _ => return None,
+        })
+    }
+}
+
+struct Args {
+    teardown: Teardown,
+    diag_docs: bool,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut args = Args {
+        teardown: Teardown::Signal,
+        diag_docs: false,
+    };
+    for arg in std::env::args().skip(1) {
+        if let Some(mode) = arg.strip_prefix("--teardown=") {
+            args.teardown =
+                Teardown::parse(mode).ok_or_else(|| format!("unknown teardown mode {mode:?}"))?;
+        } else if arg == "--diag-docs" {
+            args.diag_docs = true;
+        } else {
+            return Err(format!("unknown argument {arg:?}"));
+        }
+    }
+    Ok(args)
+}
 
 #[derive(Deserialize)]
 struct Job {
@@ -72,6 +136,15 @@ struct JobResult {
     load_complete: bool,
     console_errors: Vec<String>,
     page_errors: Vec<String>,
+    /// P0.6: time spent waiting for teardown after the job, inside servo-render (not in `deferred`).
+    teardown_ms: Option<f64>,
+    /// P0.6 `signal` mode: "docs=0" when the memory report showed no live document, else why not.
+    teardown_signal: Option<String>,
+    /// P0.6 `--diag-docs`: live documents (memory report) when the job started.
+    docs_at_start: Option<i64>,
+    /// P0.6: job received -> result ready, inside servo-render (the harness subtracts it from its
+    /// own wall clock to see how long the job waited before servo-render picked it up).
+    t_job_ms: Option<f64>,
 }
 
 struct WakeFlag {
@@ -114,6 +187,15 @@ struct Delegate {
     console_errors: RefCell<Vec<String>>,
 }
 
+impl Delegate {
+    /// `reuse` mode: one delegate serves many jobs, so per-job state is cleared before each load.
+    fn reset(&self) {
+        self.load_complete.set(false);
+        *self.crashed.borrow_mut() = None;
+        self.console_errors.borrow_mut().clear();
+    }
+}
+
 impl WebViewDelegate for Delegate {
     fn notify_new_frame_ready(&self, webview: WebView) {
         webview.paint();
@@ -133,9 +215,21 @@ impl WebViewDelegate for Delegate {
     }
 }
 
+type OpenView = (Rc<SoftwareRenderingContext>, WebView, Rc<Delegate>);
+
+struct View {
+    context: Rc<SoftwareRenderingContext>,
+    webview: WebView,
+    delegate: Rc<Delegate>,
+}
+
 struct Engine {
     servo: Servo,
     wake: Arc<WakeFlag>,
+    mode: Teardown,
+    diag_docs: bool,
+    /// `reuse` mode: one live WebView per viewport size.
+    views: RefCell<HashMap<(u32, u32), View>>,
 }
 
 enum Wait<T> {
@@ -145,7 +239,7 @@ enum Wait<T> {
 }
 
 impl Engine {
-    fn new() -> Self {
+    fn new(args: &Args) -> Self {
         let wake = Arc::new(WakeFlag {
             flag: Mutex::new(false),
             cv: Condvar::new(),
@@ -154,11 +248,79 @@ impl Engine {
         // Fixtures are served from 127.0.0.1; a system proxy must not interfere.
         prefs.network_http_proxy_uri = String::new();
         prefs.network_https_proxy_uri = String::new();
+        if args.teardown == Teardown::Reuse {
+            // Evict the previous document from session history on every navigation, so a reused
+            // WebView holds one document at a time, like a fresh WebView per job.
+            prefs.session_history_max_length = 0;
+        }
         let servo = ServoBuilder::default()
             .preferences(prefs)
             .event_loop_waker(Box::new(Waker(wake.clone())))
             .build();
-        Self { servo, wake }
+        Self {
+            servo,
+            wake,
+            mode: args.teardown,
+            diag_docs: args.diag_docs,
+            views: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// Live documents in all script threads, from Servo's public memory-report API: every
+    /// `Document` adds `url(<doc url>)/js/dom/element-nodes` to the report while it is alive
+    /// (servo-script `Document::collect_reports`). `None` if no report arrived before `deadline`.
+    fn live_documents(&self, delegate: &Delegate, deadline: Instant) -> Option<i64> {
+        let slot: Arc<Mutex<Option<MemoryReportResult>>> = Arc::new(Mutex::new(None));
+        let sink = slot.clone();
+        let waker = Waker(self.wake.clone());
+        let callback = GenericCallback::new(move |result: Result<MemoryReportResult, _>| {
+            if let Ok(report) = result {
+                *sink.lock().unwrap_or_else(PoisonError::into_inner) = Some(report);
+            }
+            waker.wake();
+        })
+        .ok()?;
+        self.servo.create_memory_report(callback);
+        let report = match self.spin_until(delegate, deadline, || {
+            slot.lock().unwrap_or_else(PoisonError::into_inner).take()
+        }) {
+            Wait::Done(report) => report,
+            Wait::Crashed(_) | Wait::TimedOut => return None,
+        };
+        let docs: HashSet<&str> = report
+            .results
+            .iter()
+            .flat_map(|process| process.reports.iter())
+            .filter(|r| r.path.len() == 4 && r.path[1..] == ["js", "dom", "element-nodes"])
+            .map(|r| r.path[0].as_str())
+            .collect();
+        Some(docs.len() as i64)
+    }
+
+    /// Spin until the memory report shows no live document, bounded by `SIGNAL_TIMEOUT`.
+    fn wait_for_no_documents(&self, delegate: &Delegate) -> String {
+        let deadline = Instant::now() + SIGNAL_TIMEOUT;
+        loop {
+            match self.live_documents(delegate, deadline) {
+                Some(0) => return "docs=0".into(),
+                Some(n) if Instant::now() >= deadline => return format!("timeout docs={n}"),
+                None => return "timeout no-report".into(),
+                Some(_) => {}
+            }
+            let next = (Instant::now() + SIGNAL_POLL).min(deadline);
+            let _ = self.spin_until(delegate, next, || None::<()>);
+        }
+    }
+
+    fn spin_for(&self, delegate: &Delegate, duration: Duration) {
+        let _ = self.spin_until(delegate, Instant::now() + duration, || None::<()>);
+    }
+
+    /// Post-job wait for the modes that wait after emitting (`deferred`).
+    fn after_emit(&self) {
+        if self.mode == Teardown::Deferred {
+            self.spin_for(&Delegate::default(), FIXED_TEARDOWN);
+        }
     }
 
     fn spin_until<T>(
@@ -218,7 +380,12 @@ impl Engine {
         )
     }
 
-    fn page_errors(&self, webview: &WebView, delegate: &Delegate, deadline: Instant) -> Vec<String> {
+    fn page_errors(
+        &self,
+        webview: &WebView,
+        delegate: &Delegate,
+        deadline: Instant,
+    ) -> Vec<String> {
         let script = "JSON.stringify(window.__p0Errors || [])";
         match self.eval(webview, delegate, deadline, script) {
             Wait::Done(Ok(JSValue::String(json))) => {
@@ -236,40 +403,93 @@ impl Engine {
             id: job.id.clone(),
             ..JobResult::default()
         };
+        if self.diag_docs {
+            let deadline = Instant::now() + SIGNAL_TIMEOUT;
+            result.docs_at_start = self.live_documents(&Delegate::default(), deadline);
+        }
         let start = Instant::now();
         let deadline = start + Duration::from_millis(job.timeout_ms);
         let url = match Url::parse(&job.url) {
             Ok(url) => url,
             Err(e) => return fail(result, "error", format!("bad url: {e}")),
         };
-        let context = match SoftwareRenderingContext::new(PhysicalSize::new(job.width, job.height))
-        {
-            Ok(ctx) => Rc::new(ctx),
-            Err(e) => return fail(result, "error", format!("rendering context: {e:?}")),
+        // `_context` outlives the teardown spin below, as before P0.6.
+        let (_context, webview, delegate) = match self.open(job, url) {
+            Ok(view) => view,
+            Err(e) => return fail(result, "error", e),
         };
-        if let Err(e) = context.make_current() {
-            return fail(result, "error", format!("make_current: {e:?}"));
-        }
-        let delegate = Rc::new(Delegate::default());
-        let webview = WebViewBuilder::new(&self.servo, context.clone())
-            .delegate(delegate.clone())
-            .url(url)
-            .build();
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
         result.load_complete = delegate.load_complete.get();
         result.console_errors = delegate.console_errors.borrow().clone();
+        let failed = outcome.is_err();
         if let Err((status, error)) = outcome {
             result.status = status.into();
             result.error = Some(error);
         } else {
             result.status = "ok".into();
         }
+        if self.mode == Teardown::Reuse {
+            if failed {
+                // Never carry a failed page into the next job: rebuild this view next time.
+                self.views.borrow_mut().remove(&(job.width, job.height));
+            }
+            return result;
+        }
         drop(webview);
-        // Let Servo tear the pipeline down before the next job.
-        let teardown = Instant::now() + Duration::from_millis(200);
-        let _ = self.spin_until(&delegate, teardown, || None::<()>);
+        let t_teardown = Instant::now();
+        match self.mode {
+            // Let Servo tear the pipeline down before the next job.
+            Teardown::Fixed200 => self.spin_for(&delegate, FIXED_TEARDOWN),
+            Teardown::Signal => {
+                result.teardown_signal = Some(self.wait_for_no_documents(&delegate))
+            }
+            Teardown::None | Teardown::Deferred | Teardown::Reuse => {}
+        }
+        if self.mode != Teardown::Deferred {
+            result.teardown_ms = Some(ms(t_teardown.elapsed()));
+        }
         result
+    }
+
+    /// A WebView showing `url`: a fresh one per job, or in `reuse` mode the cached one for this
+    /// viewport size, navigated to `url`.
+    fn open(&self, job: &Job, url: Url) -> Result<OpenView, String> {
+        let size = (job.width, job.height);
+        if self.mode == Teardown::Reuse
+            && let Some(view) = self.views.borrow().get(&size)
+        {
+            view.context
+                .make_current()
+                .map_err(|e| format!("make_current: {e:?}"))?;
+            view.delegate.reset();
+            view.webview.load(url);
+            return Ok((
+                view.context.clone(),
+                view.webview.clone(),
+                view.delegate.clone(),
+            ));
+        }
+        let context = SoftwareRenderingContext::new(PhysicalSize::new(job.width, job.height))
+            .map(Rc::new)
+            .map_err(|e| format!("rendering context: {e:?}"))?;
+        context
+            .make_current()
+            .map_err(|e| format!("make_current: {e:?}"))?;
+        let delegate = Rc::new(Delegate::default());
+        let webview = WebViewBuilder::new(&self.servo, context.clone())
+            .delegate(delegate.clone())
+            .url(url)
+            .build();
+        if self.mode == Teardown::Reuse {
+            let view = View {
+                context: context.clone(),
+                webview: webview.clone(),
+                delegate: delegate.clone(),
+            };
+            self.views.borrow_mut().insert(size, view);
+        }
+        Ok((context, webview, delegate))
     }
 
     fn capture(
@@ -282,9 +502,11 @@ impl Engine {
         result: &mut JobResult,
     ) -> Result<(), (&'static str, String)> {
         if let Some(out_native) = &job.out_native {
-            let image =
-                unwrap_wait(self.screenshot(webview, delegate, deadline), "native screenshot")?
-                    .map_err(|e| ("error", format!("native screenshot failed: {e}")))?;
+            let image = unwrap_wait(
+                self.screenshot(webview, delegate, deadline),
+                "native screenshot",
+            )?
+            .map_err(|e| ("error", format!("native screenshot failed: {e}")))?;
             image
                 .save(out_native)
                 .map_err(|e| ("error", format!("write png: {e}")))?;
@@ -293,7 +515,9 @@ impl Engine {
             emit(&serde_json::json!({ "event": "png_written", "id": job.id }));
             result.marker_at_native = Some(self.marker(webview, delegate, deadline));
         } else {
-            let loaded = self.spin_until(delegate, deadline, || delegate.load_complete.get().then_some(()));
+            let loaded = self.spin_until(delegate, deadline, || {
+                delegate.load_complete.get().then_some(())
+            });
             unwrap_wait(loaded, "load event")?;
             result.t_load_ms = Some(ms(start.elapsed()));
         }
@@ -337,11 +561,16 @@ impl Engine {
         result.t_settled_ms = Some(ms(start.elapsed()));
         if let Some(script) = &job.probe_js {
             let t_probe = Instant::now();
-            let value = unwrap_wait(self.eval(webview, delegate, settled_deadline, script), "probe")?;
+            let value = unwrap_wait(
+                self.eval(webview, delegate, settled_deadline, script),
+                "probe",
+            )?;
             result.t_probe_ms = Some(ms(t_probe.elapsed()));
             result.probe_result = Some(match value {
                 Ok(JSValue::String(text)) => text,
-                Ok(other) => return Err(("error", format!("probe returned a non-string: {other:?}"))),
+                Ok(other) => {
+                    return Err(("error", format!("probe returned a non-string: {other:?}")));
+                }
                 Err(e) => return Err(("error", format!("probe eval failed: {e:?}"))),
             });
         }
@@ -376,8 +605,15 @@ fn emit(value: &impl Serialize) {
 }
 
 fn main() {
+    let args = match parse_args() {
+        Ok(args) => args,
+        Err(e) => {
+            eprintln!("servo-render: {e}");
+            std::process::exit(2);
+        }
+    };
     let started = Instant::now();
-    let engine = Engine::new();
+    let engine = Engine::new(&args);
     emit(&serde_json::json!({ "event": "ready", "init_ms": ms(started.elapsed()) }));
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -385,10 +621,19 @@ fn main() {
             continue;
         }
         match serde_json::from_str::<Job>(&line) {
-            Ok(job) => emit(&engine.render(&job)),
-            Err(e) => emit(&serde_json::json!({ "status": "error", "error": format!("bad job: {e}") })),
+            Ok(job) => {
+                let received = Instant::now();
+                let mut result = engine.render(&job);
+                result.t_job_ms = Some(ms(received.elapsed()));
+                emit(&result);
+                engine.after_emit();
+            }
+            Err(e) => {
+                emit(&serde_json::json!({ "status": "error", "error": format!("bad job: {e}") }))
+            }
         }
     }
+    engine.views.borrow_mut().clear();
     // Dropping `Servo` sends Exit to the constellation and spins until shutdown completes.
     drop(engine);
 }

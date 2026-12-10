@@ -156,8 +156,10 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 | Servo recall (of bugs Chromium detects) | >= 90% | 100% | yes |
 | Servo false positives (of clean cases) | <= 10% | 0% | yes |
 | Servo diff localizes the bug (of bug cases) | >= 90% | 95.0% | yes |
-| Deterministic output after stabilization (both engines, P0 + P0.5 fixtures) | >= 100% | 97.0% | **no** |
+| Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below) | >= 100% | 97.0% | **no** |
 <!-- /p0_5:thresholds -->
+
+**Determinism criterion (owner decision after P0.5):** deterministic within tolerance (max 7/255 channel drift, findings identical). On the same `full` renders this is 168/168 on both engines, so the 100% threshold is met. The largest drift between runs is 7/255 on Chromium (`v01-board@1280`) and 1/255 on Servo, re-read from P0.5's PNGs by P0.6 ([p0_6-teardown.md](p0_6-teardown.md)). The exact-pixel row above is kept as measured.
 
 ### Headline
 
@@ -246,6 +248,7 @@ P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a st
   - With `full` stabilization, both engines are 100% identical within the P0 tolerance on P0 (10 runs) and P0.5 (5 runs). Detector output is 100% identical.
   - Exact-pixel identity is lower: Chromium 47/48 P0 and 120/120 P0.5; Servo 48/48 P0 and 111/120 P0.5.
   - The proposed 100% threshold is therefore **not met** on exact pixels and **met** within tolerance.
+  - The owner chose the tolerance rule: deterministic within tolerance (max 7/255 channel drift, findings identical). The largest drift measured here is 7/255 (Chromium `v01-board@1280`); Servo's is 1/255.
 
 ### Rates before and after stabilization
 
@@ -324,14 +327,14 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 | Localization | 38/40 | 38/40 |
 | Warm check, median / p90 (incl. teardown) | 1351 / 1573 ms | 1008 / 1329 ms |
 | Warm time to findings, median / p90 | 930 / 1151 ms | 998 / 1319 ms |
-| Deterministic within tolerance, `full` | 168/168 | 168/168 |
+| Deterministic within tolerance (max 7/255 channel drift, findings identical), `full` | 168/168 | 168/168 |
 
 1. **Adopt the hybrid** (Servo in the agent loop, Chromium before the PR).
    - On these fixtures Servo found every bug Chromium found, with no false positives.
    - **Speed:**
      - Measured to the detector output, Servo is about 7% faster at the median (−68 ms) and about 13% faster at p90 (−167 ms).
      - Measured to the end of the harness job, Servo is about 34% slower (+343 ms). That gap is the fixed 200 ms per-render teardown in `servo-render`.
-     - A production pre-check would have to remove or overlap that teardown to get the faster figure. This run does not show that it can be removed safely.
+     - A production pre-check would have to remove or overlap that teardown to get the faster figure. This run does not show that it can be removed safely; P0.6 ([p0_6-teardown.md](p0_6-teardown.md)) re-measures it.
      - With 600 ms of every check spent on the fixed settle, the warm speed difference is small either way.
    - **Cost of the two-engine setup:** the `restyle` workaround for Servo, and the single disagreement. On b04@1280, Servo reports an extra `occluded` finding on `#hero > p`. Servo's 5-point sample finds 3 of 5 points covered by `#features > h2`. Chromium does not report the finding, so its count is at most 2 of 5; the detector records counts only above 50%. Text metrics differ: the `h2` box is 28 px tall on Servo and 26 px on Chromium. The point that flips was not isolated. The `overlap` hit itself agrees.
 2. **Hybrid limited to some types or page kinds.** No bug type separates the engines: all 10 types are 4/4 on both. The limits that appear here apply to both engines equally:
@@ -356,8 +359,8 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 
 ## Open questions for the owner
 
-1. **Which determinism counts:** exact pixels (Servo 159/168 and Chromium 167/168 with `full`, so the 100% threshold is not met) or within the P0 diff tolerance (168/168 on both, met)? Detector output is identical in every case either way.
-2. **The 200 ms teardown:** should `servo-render`'s fixed teardown be removed or overlapped, and the timing re-measured, before the speed comparison is used in the decision? This run does not show it can be removed safely.
+1. **Which determinism counts** (decided after P0.5: deterministic within tolerance, max 7/255 channel drift, findings identical): exact pixels (Servo 159/168 and Chromium 167/168 with `full`, so the 100% threshold is not met) or within the P0 diff tolerance (168/168 on both, met)? Detector output is identical in every case either way.
+2. **The 200 ms teardown** (measured in P0.6, [p0_6-teardown.md](p0_6-teardown.md)): should `servo-render`'s fixed teardown be removed or overlapped, and the timing re-measured, before the speed comparison is used in the decision? This run does not show it can be removed safely.
 3. **Recall definition:** recall uses the lenient match rule (40/40 on both). Strict `#target` matching gives 28/40 on both, because in 8 cases the finding landed on a descendant of the target and in 4 overlap cases the target is on the related side. Is the lenient rule acceptable, or should targets be redefined to leaf elements?
 4. **Near-miss clean set:** is a clean set built just under the detector thresholds needed before the false-positive number is relied on?
 5. **Localization below the fold:** should full-page screenshots be added so the diff can see b01@1280 and b18@390-style bugs?

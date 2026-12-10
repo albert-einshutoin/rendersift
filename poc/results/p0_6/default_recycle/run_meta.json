@@ -1,0 +1,128 @@
+{
+  "work_dir": "$P0_CACHE/runs/p0_6-20261210-024423",
+  "phases": [
+    "seq"
+  ],
+  "quick": false,
+  "runs": 5,
+  "modes": [
+    "fixed200",
+    "default"
+  ],
+  "seq_labels": [
+    "fixed200",
+    "default",
+    "fixed200_end",
+    "chromium"
+  ],
+  "recycle_every": {
+    "default": 100
+  },
+  "diag_labels": [
+    "fixed200",
+    "none"
+  ],
+  "parallel": [
+    1,
+    4,
+    8
+  ],
+  "tput_reps": 2,
+  "pairs": 30,
+  "viewports": [
+    [
+      1280,
+      800
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "labels": {
+    "fixed200": {
+      "jobs": 600,
+      "wall_s": 424.4,
+      "peak_rss_bytes": 544587776,
+      "engine_starts": 1,
+      "loadavg_before": [
+        2.85,
+        3.07,
+        3.79
+      ],
+      "loadavg_after": [
+        5.0,
+        3.78,
+        3.79
+      ]
+    },
+    "default": {
+      "jobs": 600,
+      "wall_s": 300.1,
+      "peak_rss_bytes": 203833344,
+      "engine_starts": 6,
+      "loadavg_before": [
+        5.0,
+        3.78,
+        3.79
+      ],
+      "loadavg_after": [
+        3.04,
+        3.16,
+        3.47
+      ]
+    },
+    "fixed200_end": {
+      "jobs": 600,
+      "wall_s": 422.2,
+      "peak_rss_bytes": 539983872,
+      "engine_starts": 1,
+      "loadavg_before": [
+        3.04,
+        3.16,
+        3.47
+      ],
+      "loadavg_after": [
+        2.37,
+        2.45,
+        2.96
+      ]
+    },
+    "chromium": {
+      "jobs": 600,
+      "wall_s": 361.5,
+      "peak_rss_bytes": 773341184,
+      "engine_starts": 0,
+      "loadavg_before": [
+        2.37,
+        2.45,
+        2.96
+      ],
+      "loadavg_after": [
+        5.22,
+        3.86,
+        3.39
+      ]
+    }
+  },
+  "environment": {
+    "date": "2026-12-09T18:09:33+00:00",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_bytes": 34359738368,
+    "os": "macOS 27.0 (26A428)",
+    "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.14.5",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "node": "v24.22.1",
+    "servo_crate": "0.8.0",
+    "servo_bin": "$P0_CACHE/target-p06/release/servo-render",
+    "playwright": "1.65.3",
+    "chromium": "159.0.8154.6",
+    "chromium_launch": {
+      "channel": "chromium",
+      "headless": true
+    }
+  },
+  "bench_wall_s": 1510.1
+}
