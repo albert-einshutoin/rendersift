@@ -13,6 +13,13 @@
 //! - `settled`: after the page sets `window.__p0Ready = true` (the fixture's own
 //!   "app finished" signal) plus `settle_ms`. The harness compares the two to
 //!   score ready detection.
+//!
+//! P0.5 additions (all optional, P0 jobs are unchanged):
+//! - `out_native: null` skips the native capture and waits for the load event instead
+//!   (same as Playwright's `goto(wait_until="load")`).
+//! - `stabilize_js` is evaluated once the marker is seen, before the settle wait.
+//! - `probe_js` is evaluated after the settled capture; it must return a string, which is
+//!   passed back as `probe_result` (the layout detector returns JSON text).
 
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
@@ -38,10 +45,14 @@ struct Job {
     url: String,
     width: u32,
     height: u32,
-    out_native: String,
+    out_native: Option<String>,
     out_settled: Option<String>,
     timeout_ms: u64,
     settle_ms: u64,
+    #[serde(default)]
+    stabilize_js: Option<String>,
+    #[serde(default)]
+    probe_js: Option<String>,
 }
 
 #[derive(Serialize, Default)]
@@ -51,6 +62,11 @@ struct JobResult {
     error: Option<String>,
     t_native_ms: Option<f64>,
     t_settled_ms: Option<f64>,
+    t_load_ms: Option<f64>,
+    t_marker_ms: Option<f64>,
+    t_probe_ms: Option<f64>,
+    probe_result: Option<String>,
+    stabilize_error: Option<String>,
     marker_at_native: Option<bool>,
     marker_seen: bool,
     load_complete: bool,
@@ -265,15 +281,22 @@ impl Engine {
         deadline: Instant,
         result: &mut JobResult,
     ) -> Result<(), (&'static str, String)> {
-        let image = unwrap_wait(self.screenshot(webview, delegate, deadline), "native screenshot")?
-            .map_err(|e| ("error", format!("native screenshot failed: {e}")))?;
-        image
-            .save(&job.out_native)
-            .map_err(|e| ("error", format!("write png: {e}")))?;
-        result.t_native_ms = Some(ms(start.elapsed()));
-        // Lets the harness stop the cold clock on its own wall clock, before the probes and teardown below.
-        emit(&serde_json::json!({ "event": "png_written", "id": job.id }));
-        result.marker_at_native = Some(self.marker(webview, delegate, deadline));
+        if let Some(out_native) = &job.out_native {
+            let image =
+                unwrap_wait(self.screenshot(webview, delegate, deadline), "native screenshot")?
+                    .map_err(|e| ("error", format!("native screenshot failed: {e}")))?;
+            image
+                .save(out_native)
+                .map_err(|e| ("error", format!("write png: {e}")))?;
+            result.t_native_ms = Some(ms(start.elapsed()));
+            // Lets the harness stop the cold clock on its own wall clock, before the probes and teardown below.
+            emit(&serde_json::json!({ "event": "png_written", "id": job.id }));
+            result.marker_at_native = Some(self.marker(webview, delegate, deadline));
+        } else {
+            let loaded = self.spin_until(delegate, deadline, || delegate.load_complete.get().then_some(()));
+            unwrap_wait(loaded, "load event")?;
+            result.t_load_ms = Some(ms(start.elapsed()));
+        }
 
         let Some(out_settled) = &job.out_settled else {
             result.page_errors = self.page_errors(webview, delegate, deadline);
@@ -291,6 +314,15 @@ impl Engine {
             let next = (Instant::now() + READY_POLL).min(deadline);
             let _ = self.spin_until(delegate, next, || None::<()>);
         }
+        result.t_marker_ms = Some(ms(start.elapsed()));
+        if let Some(script) = &job.stabilize_js {
+            result.stabilize_error = match self.eval(webview, delegate, deadline, script) {
+                Wait::Done(Ok(_)) => None,
+                Wait::Done(Err(e)) => Some(format!("{e:?}")),
+                Wait::Crashed(reason) => return Err(("crash", format!("stabilize: {reason}"))),
+                Wait::TimedOut => Some("stabilize eval timed out".into()),
+            };
+        }
         let settle = (Instant::now() + Duration::from_millis(job.settle_ms)).min(deadline);
         let _ = self.spin_until(delegate, settle, || None::<()>);
         let settled_deadline = Instant::now() + Duration::from_millis(job.timeout_ms);
@@ -303,6 +335,16 @@ impl Engine {
             .save(out_settled)
             .map_err(|e| ("error", format!("write png: {e}")))?;
         result.t_settled_ms = Some(ms(start.elapsed()));
+        if let Some(script) = &job.probe_js {
+            let t_probe = Instant::now();
+            let value = unwrap_wait(self.eval(webview, delegate, settled_deadline, script), "probe")?;
+            result.t_probe_ms = Some(ms(t_probe.elapsed()));
+            result.probe_result = Some(match value {
+                Ok(JSValue::String(text)) => text,
+                Ok(other) => return Err(("error", format!("probe returned a non-string: {other:?}"))),
+                Err(e) => return Err(("error", format!("probe eval failed: {e:?}"))),
+            });
+        }
         result.page_errors = self.page_errors(webview, delegate, settled_deadline);
         Ok(())
     }

@@ -1,0 +1,32 @@
+{
+  "environment": {
+    "date": "2026-12-09T07:31:59+00:00",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_bytes": 34359738368,
+    "os": "macOS 27.0 (26A428)",
+    "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.14.5",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "node": "v24.22.1",
+    "servo_crate": "0.8.0",
+    "servo_bin": "$P0_CACHE/target/release/servo-render",
+    "playwright": "1.65.3",
+    "chromium": "159.0.8154.6",
+    "chromium_launch": {
+      "channel": "chromium",
+      "headless": true
+    }
+  },
+  "work_dir": "$P0_CACHE/runs/p0_5-20261209-155104",
+  "phases": [
+    "ablation",
+    "det",
+    "pairs"
+  ],
+  "quick": false,
+  "runs_pairs": 5,
+  "runs_det": 10,
+  "renders_per_engine": 1680,
+  "bench_wall_s": 2455.0
+}

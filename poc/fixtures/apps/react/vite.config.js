@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { sharedHead } from '../shared-head.js';
 
-const pages = ['r01-dashboard', 'r02-wizard', 'r03-router', 'r04-fetch'];
+const pages = ['r01-dashboard', 'r02-wizard', 'r03-router', 'r04-fetch', 'p5'];
 
 export default defineConfig({
   base: '/apps/react/',

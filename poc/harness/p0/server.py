@@ -18,7 +18,7 @@ import jinja2
 
 FIXTURES = pathlib.Path(__file__).resolve().parents[2] / "fixtures"
 API_DELAY_S = 0.150  # fixed latency so loading states are real but reproducible
-STATIC_PREFIXES = ("/shared/", "/fonts/", "/img/", "/static/", "/css/", "/heavy/", "/broken/", "/templates/")
+STATIC_PREFIXES = ("/shared/", "/fonts/", "/img/", "/static/", "/css/", "/heavy/", "/broken/", "/templates/", "/p0_5/")
 APP_DISTS = {"/apps/react/": FIXTURES / "apps/react/dist", "/apps/vue/": FIXTURES / "apps/vue/dist"}
 # Deterministic "server" values: a real app would print a timestamp; we pin it so
 # determinism measures the engine, not the fixture.
