@@ -1,7 +1,7 @@
 """Entry point: python -m p0_5.run [--quick] [--phases pairs,det,ablation]
 
 Writes raw rows to poc/results/p0_5/{renders,checks}.csv as renders finish, then runs the analysis
-(p0_5.analyze), which reads the PNGs + detector JSON from the work dir under $P0_CACHE.
+(p0_5.analyze), which reads the PNGs + detector JSON from the work dir under $RENDERSIFT_WORK_DIR.
 """
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ from p0.chromium import ChromiumSession
 from p0.run import environment
 from p0.server import Servers
 
-from . import ABLATIONS, P0_PAGES, PAIRS_FILE, RESULTS, WORK_ROOT, analyze, portable
+from p0 import run_work_dir
+
+from . import ABLATIONS, P0_PAGES, PAIRS_FILE, RESULTS, analyze, portable
 from .bench import Bench
 
 ABLATION_PAGES = ("h02-iframes-animation", "v01-board")
@@ -36,6 +38,7 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true", help="4 pairs, 2 P0 pages, 2 runs each")
     ap.add_argument("--out", default=str(RESULTS))
     args = ap.parse_args()
+    work = run_work_dir(f"p0_5-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}")  # repo-tree check, nothing created yet
 
     manifest = json.loads(PAIRS_FILE.read_text())
     pairs, viewports = manifest["pairs"], manifest["viewports"]
@@ -55,7 +58,6 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     for stale in ("renders.csv", "checks.csv"):
         (out / stale).unlink(missing_ok=True)
-    work = WORK_ROOT / f"p0_5-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
     work.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
 

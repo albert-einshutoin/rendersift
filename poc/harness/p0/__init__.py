@@ -29,6 +29,12 @@ def outside_repo(path: os.PathLike | str, what: str) -> pathlib.Path:
     return p
 
 
+def run_work_dir(name: str) -> pathlib.Path:
+    """Work dir for one run, WORK_ROOT/<name>, after the repo-tree check. Every entry point that writes under
+    WORK_ROOT (p0.run, p0_5.run, p0_6.run, p0_6.crashes) calls this first, before it creates anything."""
+    return outside_repo(WORK_ROOT, "work dir") / name
+
+
 def work_dir_note() -> str:
     """One log line on where measurement output goes."""
     if WORK_DIR_SET:

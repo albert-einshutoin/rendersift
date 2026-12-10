@@ -13,7 +13,7 @@ import time
 
 import psutil
 
-from . import WORK_ROOT, analyze, chromium, portable
+from . import analyze, chromium, portable, run_work_dir
 from .bench import Bench
 from .server import FIXTURES, Servers
 from .servo import SERVO_BIN
@@ -53,6 +53,8 @@ def main():
     ap.add_argument("--quick", action="store_true", help="2 pages, 1 cold run, 2 warm runs, parallel 1,4")
     ap.add_argument("--out", default=str(REPO / "poc/results"))
     args = ap.parse_args()
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    work = run_work_dir(stamp)  # refuses a work dir inside the repo before anything is created
     manifest = json.loads((FIXTURES / "pages.json").read_text())
     pages = manifest["pages"]
     if args.quick:
@@ -68,8 +70,6 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for stale in ("runs.csv", "throughput.csv"):
         (out / stale).unlink(missing_ok=True)
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    work = WORK_ROOT / stamp
     started = time.perf_counter()
 
     driver_ms: list[float] = []

@@ -109,7 +109,10 @@ class ModeBench(Bench):
             for item in work:
                 eng = self._servo_one(eng, item, pending)
         finally:
-            eng.close()
+            # self.eng is the newest process. After a crash swap inside _servo_one, an error while recording the
+            # job (e.g. ENOSPC) skips the assignment above, so `eng` can be the dead one; close both.
+            for e in {id(x): x for x in (eng, self.eng) if x is not None}.values():
+                e.close()
 
     def _render_retrying(self, eng: ServoEngine, job: dict) -> tuple[ServoEngine, dict, int]:
         """Render `job`; when servo-render dies (signal, unexpected exit, or no answer in time) start a fresh

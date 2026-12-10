@@ -20,10 +20,10 @@ from p0.server import Servers
 from p0_5 import PAIRS_FILE
 from p0_5.run import chromium_version
 
-from p0 import outside_repo, work_dir_note
+from p0 import run_work_dir, work_dir_note
 
 from . import (BASELINE, BASELINE_END, CHROMIUM, DEFAULT_LABEL, MAX_RETRIES_ENV, MODES, RECYCLE_EVERY, RESULTS,
-               WORK_ROOT, analyze, log, max_retries_default, portable)
+               analyze, log, max_retries_default, portable)
 from .bench import TPUT_FIELDS, TPUT_RENDER_FIELDS, ModeBench
 
 QUICK_PAIRS = {"b01-promo-overflow", "b10-tabs-wrap", "c01-button-color", "c09-tab-copy"}
@@ -50,6 +50,7 @@ def main() -> None:
     args = ap.parse_args()
     if args.max_retries < 0:
         ap.error("--max-retries must be >= 0")
+    work = run_work_dir(f"p0_6-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}")  # repo-tree check, nothing created yet
 
     manifest = json.loads(PAIRS_FILE.read_text())
     pairs, viewports = manifest["pairs"], manifest["viewports"]
@@ -62,7 +63,6 @@ def main() -> None:
     phases = set(args.phases.split(","))
     parallel = [int(n) for n in args.parallel.split(",")]
 
-    work = outside_repo(WORK_ROOT, "work dir") / f"p0_6-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
     work.mkdir(parents=True, exist_ok=True)
     log(work_dir_note())
     log(f"crash retries per job: {args.max_retries}")

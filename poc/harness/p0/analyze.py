@@ -32,7 +32,7 @@ def num(v):
 
 
 def run_dir(out: pathlib.Path) -> pathlib.Path:
-    """Where this result set's PNGs live: $P0_RUN_DIR, else <P0_WORK_DIR or $P0_CACHE/runs>/<run_id>."""
+    """Where this result set's PNGs live: $P0_RUN_DIR, else <P0_WORK_DIR or $RENDERSIFT_WORK_DIR/runs>/<run_id>."""
     env = json.loads((out / "environment.json").read_text())
     return pathlib.Path(os.environ.get("P0_RUN_DIR", WORK_ROOT / env["run_id"]))
 
@@ -170,7 +170,7 @@ if __name__ == "__main__":
     import argparse
 
     from . import REPO
-    ap = argparse.ArgumentParser(description="Re-analyze a result set (PNGs from $P0_RUN_DIR or $P0_CACHE/runs/<run_id>).")
+    ap = argparse.ArgumentParser(description="Re-analyze a result set (PNGs from $P0_RUN_DIR or $RENDERSIFT_WORK_DIR/runs/<run_id>).")
     ap.add_argument("--out", default=str(REPO / "poc/results"))
     ap.add_argument("--assets", default=str(REPO / "docs/p0-assets"))
     ap.add_argument("--doc", default=str(REPO / "docs/p0-feasibility.md"), help="'' to skip the doc sync")

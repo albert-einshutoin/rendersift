@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import errno
 import io
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -103,12 +105,59 @@ class CrashRetryTest(unittest.TestCase):
         self.assertEqual((jobs[1]["status"], jobs[1]["retries"]), ("crash", "0"))
         self.assertEqual([j["status"] for j in jobs[2:]], ["ok", "ok"])
 
+    def test_error_after_a_successful_retry_still_closes_the_replacement_process(self):
+        # Verifier case: SIGSEGV once, the retry succeeds on a fresh process, then recording its result fails
+        # (ENOSPC). run_servo must still close that fresh process and remove its TMPDIR.
+        env = {"RENDERSIFT_STUB_CRASH": "p1@32x24/after#0:1", "RENDERSIFT_STUB_STATE": str(self.tmp / "state")}
+        bench = ModeBench(None, self.tmp / "work", self.tmp / "out", "signal")
+        engines = []
+        start, done = bench._new_servo, bench._done
+
+        def tracked_start():
+            engines.append(start())
+            return engines[-1]
+
+        def failing_done(engine, item, job, res, pending):
+            if job["id"] == "p1@32x24/after#0":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            done(engine, item, job, res, pending)
+
+        bench._new_servo, bench._done = tracked_start, failing_done
+        self.addCleanup(lambda: [e.kill() for e in engines])
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(OSError) as raised:
+                bench.run_servo(items())
+
+        self.assertEqual(raised.exception.errno, errno.ENOSPC)  # the injected error, not some other failure
+        self.assertEqual(len(engines), 2)  # the first process and the replacement that ran the retry
+        self.assertEqual([e.proc.pid for e in engines if e.proc.poll() is None], [], "servo-render left running")
+        self.assert_no_leftover_tmp()
+
     def test_crash_in_warmup_is_retried(self):
         bench, _ = self.run_label("warmup#0", times=1)
 
         self.assertEqual([j["status"] for j in read(self.tmp / "out" / "jobs.csv")], ["ok"] * 4)
         self.assertEqual(bench.engine_starts, 2)
         self.assert_no_leftover_tmp()
+
+
+class EntryPointWorkDirGuardTest(unittest.TestCase):
+    """Every entry point that writes under WORK_ROOT refuses a work dir inside the repo and creates nothing there."""
+
+    ENTRY_POINTS = ("p0.run", "p0_5.run", "p0_6.run", "p0_6.crashes")
+
+    def test_each_entry_point_refuses_a_work_dir_inside_the_repo(self):
+        for module in self.ENTRY_POINTS:
+            with self.subTest(module=module):
+                inside = p0.REPO / f".work-guard-test-{module.replace('.', '_')}-{os.getpid()}"
+                self.addCleanup(lambda d=inside: __import__("shutil").rmtree(d, ignore_errors=True))
+                env = {k: v for k, v in os.environ.items() if k not in ("P0_WORK_DIR", "P0_SERVO_TMP")}
+                env[p0.WORK_DIR_ENV] = str(inside)
+                proc = subprocess.run([sys.executable, "-m", module], cwd=HARNESS, env=env, capture_output=True,
+                                      text=True, timeout=120)
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+                self.assertIn("is inside the repo", proc.stderr)
+                self.assertFalse(inside.exists(), f"{module} created {inside.name} inside the repo")
 
 
 class WorkDirTest(unittest.TestCase):

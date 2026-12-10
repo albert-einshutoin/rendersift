@@ -2,7 +2,8 @@
 
 python -m p0_5.analyze [--out poc/results/p0_5] [--no-docs]
 Reads renders.csv/checks.csv + run_meta.json from --out and the PNGs + detector JSON from the
-run's work dir under $P0_CACHE. Writes cases.csv, findings.csv, determinism.csv, summary.json,
+run's work dir ($RENDERSIFT_WORK_DIR/runs, or $P0_CACHE/runs for results from before P0.7).
+Writes cases.csv, findings.csv, determinism.csv, summary.json,
 summary.md, failure images under docs/p0_5-assets/, and syncs the generated blocks in the doc.
 
 Rules (fixed before the run; see docs/p0_5-bug-detection.md "Method"):

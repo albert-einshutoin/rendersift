@@ -46,7 +46,7 @@ make p0_6-quick
 
 - Layout: `$RENDERSIFT_WORK_DIR/runs/<run>/` for run output, `$RENDERSIFT_WORK_DIR/tmp/servo/` for process temp dirs. `P0_WORK_DIR` and `P0_SERVO_TMP` still override each one.
 - **Unset:** the system temp dir (`<tmp>/rendersift`), and the run logs that the variable is unset. That is usually the internal disk, so set the variable for full runs.
-- **Never in the repo:** `p0_6.run` and `ServoEngine` stop with an error when the work dir or the temp root resolves inside the repo tree.
+- **Never in the repo:** every entry point that writes under the work dir (`p0.run`, `p0_5.run`, `p0_6.run`, `p0_6.crashes`) checks it first, before it creates anything, and stops with an error when it resolves inside the repo tree. The check is one shared function, `p0.run_work_dir`. `ServoEngine` checks its temp root the same way.
 - **Clean-up:** every `servo-render` process' temp dir is removed once the process has exited, whether it closed normally, was recycled, crashed, or was killed after a timeout. The 10 GiB free-space check still applies to `/` and to the temp root.
 - **Committed results:** `run_meta.json` records the work dir as `$RENDERSIFT_WORK_DIR/runs/<run>`, never as an absolute path. Committed P0/P0.5/P0.6 results still say `$P0_CACHE/runs/<run>`, and the analysis resolves both.
 - **Not moved:** `$P0_CACHE` (default `<repo>/.p0-cache`, git-ignored) still holds the Servo build (`target/`) and the Playwright browsers. Those are build state, not measurement output. Small result files (`poc/results/`) stay where they were.
@@ -66,6 +66,8 @@ It covers:
 - `--max-retries 0`;
 - a warmup crash;
 - no temp dir left after any of these;
+- an error while recording a job after a successful retry (ENOSPC): the replacement process is still closed and its temp dir removed;
+- each entry point refusing a work dir inside the repo without creating it;
 - the work-dir guard and the path labels.
 
 ## Not done here

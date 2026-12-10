@@ -20,7 +20,9 @@ from p0.servo import ServoEngine, ServoProcessError
 from p0_5 import PAIRS_FILE
 from p0_5.engines import servo_job
 
-from . import WORK_ROOT, servo_args
+from p0 import run_work_dir
+
+from . import servo_args
 from .bench import ModeBench, clean_error
 
 FIELDS = ["mode", "start", "jobs_ok", "status", "exit_code", "error"]
@@ -57,8 +59,8 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=3, help="jobs per process, warmup included")
     ap.add_argument("--out")
     args = ap.parse_args()
+    work = run_work_dir(f"p0_6-crashes-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}")  # repo-tree check first
 
-    work = WORK_ROOT / f"p0_6-crashes-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
     out = pathlib.Path(args.out) if args.out else work
     out.mkdir(parents=True, exist_ok=True)
     pairs = json.loads(PAIRS_FILE.read_text())

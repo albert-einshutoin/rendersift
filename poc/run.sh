@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-command P0 reproduction: build Servo probe, install Chromium + fixtures, run the benchmark.
 # Prerequisites: rustup (stable >= 1.85), uv, Node >= 20 with npm, macOS or Linux, ~5 GB free
-# under $P0_CACHE (default: <repo>/.p0-cache). Usage: ./poc/run.sh [extra args for p0.run, e.g. --quick]
+# under $P0_CACHE (default: <repo>/.p0-cache) for the build; run output goes under $RENDERSIFT_WORK_DIR
+# (unset: the system temp dir). Usage: ./poc/run.sh [extra args for p0.run, e.g. --quick]
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
