@@ -10,11 +10,12 @@ import threading
 import time
 
 import shutil
+import signal
 import tempfile
 
 import psutil
 
-from . import CACHE
+from . import CACHE, WORK_DIR, outside_repo
 
 SERVO_BIN = pathlib.Path(os.environ.get(
     "P0_SERVO_BIN", CACHE / "target" / "release" / "servo-render"))
@@ -22,8 +23,9 @@ STARTUP_TIMEOUT_S = 60
 RESULT_GRACE_S = 30  # beyond the job's own timeout before we declare the process hung
 # Servo puts its HTTP disk cache and client storage in tempfile dirs it never removes when the process
 # exits, so every servo-render start leaked a dir in $TMPDIR (1,000 short-lived starts filled the system
-# disk). Each process gets its own TMPDIR under this root, deleted once the process has exited.
-SERVO_TMP_ROOT = pathlib.Path(os.environ.get("P0_SERVO_TMP", CACHE / "tmp" / "servo"))
+# disk). Each process gets its own TMPDIR under this root, deleted once the process has exited (normal
+# close, recycle, crash or timeout kill). Lives under $RENDERSIFT_WORK_DIR, never in the repo tree.
+SERVO_TMP_ROOT = pathlib.Path(os.environ.get("P0_SERVO_TMP", WORK_DIR / "tmp" / "servo"))
 MIN_FREE_BYTES = 10 * 2**30  # refuse to start servo-render when the system disk or the tmp root has less
 # P0/P0.5 behavior. servo-render's own default is `signal` since P0.6; P0/P0.5 reproductions pin this.
 LEGACY_ARGS = ("--teardown=fixed200",)
@@ -48,13 +50,24 @@ class ServoProcessError(RuntimeError):
     pass
 
 
+def exit_reason(code: int | None) -> str:
+    """`signal SIGSEGV` for a negative Popen return code, else `exit code N`."""
+    if code is not None and code < 0:
+        try:
+            return f"signal {signal.Signals(-code).name}"
+        except ValueError:
+            return f"signal {-code}"
+    return f"exit code {code}"
+
+
 class ServoEngine:
     def __init__(self, args: tuple[str, ...] | None = None):
         """`args` go to servo-render (P0.6: `--teardown=<mode>`, `--diag-docs`); None = P0/P0.5 behavior
         (`--teardown=fixed200`), () = servo-render's own defaults."""
         check_disk()
-        SERVO_TMP_ROOT.mkdir(parents=True, exist_ok=True)
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="servo-render-", dir=SERVO_TMP_ROOT))
+        tmp_root = outside_repo(SERVO_TMP_ROOT, "servo-render temp root")
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="servo-render-", dir=tmp_root))
         self.t_spawn = time.perf_counter()
         self.proc = subprocess.Popen(
             [str(SERVO_BIN), *(LEGACY_ARGS if args is None else args)], stdin=subprocess.PIPE,
@@ -63,7 +76,8 @@ class ServoEngine:
         )
         self.ps = psutil.Process(self.proc.pid)
         self.stderr_tail: list[str] = []
-        threading.Thread(target=self._drain_stderr, daemon=True).start()
+        self._stderr_reader = threading.Thread(target=self._drain_stderr, daemon=True)
+        self._stderr_reader.start()
         try:
             ready = self._read_line(STARTUP_TIMEOUT_S)
             ready.pop("_t_arrived", None)
@@ -73,6 +87,12 @@ class ServoEngine:
             self.kill()
             raise
         self.init_ms = ready["init_ms"]
+
+    def tail(self, n: int = 5) -> str:
+        """Last stderr lines; once the process has exited, after the reader has drained the pipe."""
+        if self.proc.poll() is not None:
+            self._stderr_reader.join(timeout=2)
+        return " | ".join(self.stderr_tail[-n:])
 
     def _drain_stderr(self):
         for line in self.proc.stderr:
@@ -87,12 +107,11 @@ class ServoEngine:
         reader.join(timeout_s)
         if not box:
             self.kill()
-            raise ServoProcessError(f"no response within {timeout_s}s")
+            raise ServoProcessError(f"no response within {timeout_s:.0f}s, killed; stderr: {self.tail()}")
         line, arrived = box[0]
         if not line:
             code = self.proc.wait(timeout=10)
-            tail = " | ".join(self.stderr_tail[-5:])
-            raise ServoProcessError(f"servo-render exited with code {code}: {tail}")
+            raise ServoProcessError(f"servo-render died ({exit_reason(code)}); stderr: {self.tail()}")
         return {**json.loads(line), "_t_arrived": arrived}
 
     def render(self, job: dict) -> dict:
@@ -103,7 +122,8 @@ class ServoEngine:
             with contextlib.suppress(OSError):
                 self.proc.stdin.close()
             code = self.proc.wait(timeout=10)
-            raise ServoProcessError(f"servo-render exited with code {code} before the job: {e}") from e
+            raise ServoProcessError(f"servo-render died before the job ({exit_reason(code)}): {e}; "
+                                    f"stderr: {self.tail()}") from e
         deadline = time.perf_counter() + job["timeout_ms"] / 1000 * 2 + RESULT_GRACE_S
         t_png = None
         while True:
@@ -136,3 +156,7 @@ class ServoEngine:
     def _remove_tmp(self):
         if self.proc.poll() is not None:  # only once the process is gone
             shutil.rmtree(self.tmp, ignore_errors=True)
+            self._stderr_reader.join(timeout=2)
+            for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+                with contextlib.suppress(OSError, ValueError):
+                    stream.close()

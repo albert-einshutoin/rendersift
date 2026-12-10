@@ -3,6 +3,8 @@
 Re-runs the P0.5 pair benchmark once per servo-render `--teardown` mode and compares each against
 the 200 ms baseline and the committed P0.5 results (findings, determinism, RSS, timing, throughput).
 """
+import os
+
 from p0 import CACHE, REPO, WORK_ROOT, portable  # noqa: F401  (re-exported)
 
 RESULTS = REPO / "poc" / "results" / "p0_6"
@@ -22,6 +24,28 @@ RECYCLE_EVERY = 100
 DEFAULT_RESULTS = "default_recycle"
 # Extra 8-parallel reps of the baseline and `none` (make p0_6-control), analyzed against the main run.
 CONTROL = "control_x8"
+
+# P0.7: when servo-render dies mid-job (signal or unexpected exit), the sequential run starts a fresh process
+# and runs the same job again, up to this many times (`p0_6.run --max-retries`, env RENDERSIFT_MAX_RETRIES).
+# A mitigation for the first-job SIGSEGV (root cause unknown), not a fix.
+MAX_RETRIES_ENV = "RENDERSIFT_MAX_RETRIES"
+DEFAULT_MAX_RETRIES = 1
+
+
+def max_retries_default() -> int:
+    raw = os.environ.get(MAX_RETRIES_ENV, "")
+    try:
+        n = int(raw) if raw else DEFAULT_MAX_RETRIES
+    except ValueError:
+        raise SystemExit(f"${MAX_RETRIES_ENV} must be an integer >= 0, got {raw!r}") from None
+    if n < 0:
+        raise SystemExit(f"${MAX_RETRIES_ENV} must be >= 0, got {n}")
+    return n
+
+
+def log(msg: str) -> None:
+    print(f"[p0_6] {msg}", flush=True)
+
 
 # Determinism criterion (user decision after P0.5): deterministic within tolerance =
 # max per-channel drift <= 7/255 between runs AND identical findings.

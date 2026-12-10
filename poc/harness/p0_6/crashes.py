@@ -4,7 +4,7 @@ python -m p0_6.crashes [--modes fixed200,none,signal] [--starts 150] [--jobs 3] 
 
 Each start launches servo-render, runs its warmup job plus `--jobs - 1` pair jobs (the start of a
 sequential run, where one SIGSEGV was seen once), and closes it. Writes crashes.csv (one row per
-start) and prints crashes per mode. Output defaults to the run's work dir under $P0_CACHE.
+start) and prints crashes per mode. Output defaults to the run's work dir under $RENDERSIFT_WORK_DIR.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import argparse
 import datetime as dt
 import json
 import pathlib
-import re
 from collections import Counter
 
 from p0.bench import Csv
@@ -22,15 +21,9 @@ from p0_5 import PAIRS_FILE
 from p0_5.engines import servo_job
 
 from . import WORK_ROOT, servo_args
-from .bench import ModeBench
+from .bench import ModeBench, clean_error
 
 FIELDS = ["mode", "start", "jobs_ok", "status", "exit_code", "error"]
-_ABS_PATH = re.compile(r"(?:/[^/\s:'\"]+)+/")
-
-
-def clean_error(text: str) -> str:
-    """Error text safe to commit: panic messages carry absolute source paths; keep only the file name."""
-    return _ABS_PATH.sub("", str(text))[:200].strip()
 
 
 def one_start(bench: ModeBench, mode: str, items: list[tuple], start: int, jobs: int) -> dict:

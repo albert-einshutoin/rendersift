@@ -31,7 +31,9 @@ import numpy as np
 
 from p0.metrics import file_sha, load_rgb
 
-from . import CACHE, DOC, PAIRS_FILE, RESULTS
+from p0 import from_portable
+
+from . import DOC, PAIRS_FILE, RESULTS
 from .bench import diff_mask
 
 ENGINES = ("servo", "chromium")
@@ -43,9 +45,7 @@ def read_csv(path: pathlib.Path) -> list[dict]:
 
 
 def resolve_work(label: str) -> pathlib.Path:
-    if not label.startswith("$P0_CACHE/"):
-        raise ValueError(f"work dir {label!r} is not under $P0_CACHE")
-    return CACHE / label.removeprefix("$P0_CACHE/")
+    return from_portable(label)
 
 
 def keyset(findings: list[dict]) -> set[tuple[str, str]]:

@@ -2,8 +2,9 @@
 # One-command P0.6 reproduction: same setup as P0/P0.5, then the servo-render teardown study
 # (every --teardown mode vs the 200 ms baseline and vs P0.5) + analysis.
 # Usage: ./poc/run_p0_6.sh [--quick] [--out DIR] [--phases seq,diag,tput] [--modes fixed200,none,...]
-# Needs the committed P0.5 results and their PNG work dir under $P0_CACHE (run `make p0_5` first on a
-# fresh machine).
+# Needs the committed P0.5 results and their PNG work dir (run `make p0_5` first on a fresh machine).
+# Run output and servo-render temp files go under $RENDERSIFT_WORK_DIR (unset: the system temp dir).
+# Crash retries per job: --max-retries N or $RENDERSIFT_MAX_RETRIES (default 1). See docs/p0_7-crash-retry.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

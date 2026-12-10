@@ -1,0 +1,131 @@
+"""P0.7: a servo-render crash mid-job is retried on a fresh process (stub engine, no Servo build).
+
+Run from poc/harness:  uv run python -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HARNESS = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HARNESS))
+
+import p0  # noqa: E402
+import p0.servo  # noqa: E402
+from p0_5 import FULL_STABILIZE  # noqa: E402
+from p0_6.bench import ModeBench  # noqa: E402
+
+STUB = HARNESS / "tests" / "stub_servo_render.py"
+PAIR = {"id": "p1", "target": None}
+W, H = 32, 24
+
+
+def items(runs: int = 2) -> list[tuple]:
+    """Two before/after pairs: 4 jobs, the P0.5 item shape."""
+    case = f"{PAIR['id']}@{W}x{H}"
+    return [("pairs", "full", f"{case}/{variant}", PAIR, variant, "http://stub.invalid/", W, H, run,
+             FULL_STABILIZE, "") for run in range(runs) for variant in ("before", "after")]
+
+
+def read(path: pathlib.Path) -> list[dict]:
+    with path.open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+class CrashRetryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="rendersift-test-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
+        self.servo_tmp = self.tmp / "servo-tmp"
+        (self.tmp / "state").mkdir()
+        for patch in (mock.patch.object(p0.servo, "SERVO_BIN", STUB),
+                      mock.patch.object(p0.servo, "SERVO_TMP_ROOT", self.servo_tmp)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_label(self, crash_job: str, times: int, max_retries: int = 1) -> tuple[ModeBench, str]:
+        env = {"RENDERSIFT_STUB_CRASH": f"{crash_job}:{times}", "RENDERSIFT_STUB_STATE": str(self.tmp / "state")}
+        bench = ModeBench(None, self.tmp / "work", self.tmp / "out", "signal", max_retries=max_retries)
+        logs = io.StringIO()
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(logs):
+            bench.run_servo(items())
+        return bench, logs.getvalue()
+
+    def assert_no_leftover_tmp(self):
+        self.assertEqual(list(self.servo_tmp.iterdir()), [], "servo-render TMPDIRs left behind")
+
+    def test_crash_then_retry_succeeds(self):
+        bench, logs = self.run_label("p1@32x24/after#0", times=1)
+
+        jobs = read(self.tmp / "out" / "jobs.csv")
+        self.assertEqual([j["status"] for j in jobs], ["ok"] * 4)
+        crashed = jobs[1]
+        self.assertEqual((crashed["case"], crashed["retries"]), ("p1@32x24/after", "1"))
+        self.assertIn("signal SIGSEGV", crashed["crash_reason"])
+        self.assertIn("stub: forced crash on p1@32x24/after#0", crashed["crash_reason"])
+        self.assertEqual([j["retries"] for j in jobs[2:]], ["0", "0"])
+        self.assertEqual(bench.engine_starts, 2)  # the first process plus the one that ran the retry
+        self.assertEqual(bench.crash_retries, 1)
+        self.assertIn("retry 1/1 on a fresh process", logs)
+        self.assertEqual([r["status"] for r in read(self.tmp / "out" / "renders.csv")], ["ok"] * 4)
+        self.assertEqual([c["status"] for c in read(self.tmp / "out" / "checks.csv")], ["ok", "ok"])
+        self.assert_no_leftover_tmp()
+
+    def test_crash_then_retry_crashes_records_failure_and_run_finishes(self):
+        bench, logs = self.run_label("p1@32x24/after#0", times=2)
+
+        jobs = read(self.tmp / "out" / "jobs.csv")
+        self.assertEqual(len(jobs), 4, "the run went on after the failed job")
+        failed = jobs[1]
+        self.assertEqual((failed["status"], failed["retries"]), ("crash", "1"))
+        self.assertEqual(failed["crash_reason"].count("signal SIGSEGV"), 2)  # first attempt and the retry
+        self.assertIn("stub: forced crash", failed["crash_reason"])
+        self.assertEqual([j["status"] for j in (jobs[0], *jobs[2:])], ["ok"] * 3)
+        renders = read(self.tmp / "out" / "renders.csv")
+        self.assertEqual(renders[1]["status"], "crash")
+        self.assertIn("signal SIGSEGV", renders[1]["error"])
+        self.assertEqual([c["status"] for c in read(self.tmp / "out" / "checks.csv")], ["ok/crash", "ok"])
+        self.assertEqual(bench.engine_starts, 3)  # first, retry, and a fresh one for the jobs after
+        self.assertIn("out of retries (1), recorded as failed", logs)
+        self.assert_no_leftover_tmp()
+
+    def test_zero_retries_keeps_the_old_behavior(self):
+        _, _ = self.run_label("p1@32x24/after#0", times=1, max_retries=0)
+
+        jobs = read(self.tmp / "out" / "jobs.csv")
+        self.assertEqual((jobs[1]["status"], jobs[1]["retries"]), ("crash", "0"))
+        self.assertEqual([j["status"] for j in jobs[2:]], ["ok", "ok"])
+
+    def test_crash_in_warmup_is_retried(self):
+        bench, _ = self.run_label("warmup#0", times=1)
+
+        self.assertEqual([j["status"] for j in read(self.tmp / "out" / "jobs.csv")], ["ok"] * 4)
+        self.assertEqual(bench.engine_starts, 2)
+        self.assert_no_leftover_tmp()
+
+
+class WorkDirTest(unittest.TestCase):
+    def test_repo_tree_is_refused(self):
+        with self.assertRaises(p0.WorkDirError):
+            p0.outside_repo(p0.REPO / ".p0-cache" / "runs", "work dir")
+
+    def test_outside_path_is_accepted(self):
+        out = pathlib.Path(tempfile.gettempdir()).resolve()
+        self.assertEqual(p0.outside_repo(out, "work dir"), out)
+
+    def test_portable_labels_round_trip_without_absolute_paths(self):
+        label = p0.portable(p0.WORK_DIR / "runs" / "p0_6-x")
+        self.assertEqual(label, f"${p0.WORK_DIR_ENV}/runs/p0_6-x")
+        self.assertEqual(p0.from_portable(label), p0.WORK_DIR / "runs" / "p0_6-x")
+        self.assertEqual(p0.from_portable("$P0_CACHE/runs/p0_5-x"), p0.CACHE / "runs" / "p0_5-x")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -328,6 +328,9 @@ def analyze_label(out, meta, label, p05, base) -> dict:
     s = {"label": label, "engine": eng, "renders": len(renders),
          "not_ok": sum(r["status"] != "ok" for r in renders),
          "crashes": sum(j["status"] == "crash" for j in jobs),
+         # P0.7 crash retries (jobs.csv column; 0 for runs before it existed).
+         "crash_retries": sum(int(j.get("retries") or 0) for j in jobs),
+         "retried_ok": sum(int(j.get("retries") or 0) > 0 and j["status"] == "ok" for j in jobs),
          "processes": processes(eng, jobs),
          **verdicts(cases, eng),
          "case_diffs_vs_p0_5": sum(d["vs"] == "p0_5" for d in cdiff),
