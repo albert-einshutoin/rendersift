@@ -1,6 +1,6 @@
 {
   "environment": {
-    "date": "2026-12-12T14:21:54+00:00",
+    "date": "2026-12-12T15:09:29+00:00",
     "cpu": "Apple M4",
     "cores": 10,
     "ram_bytes": 34359738368,
@@ -18,9 +18,9 @@
       "headless": true
     }
   },
-  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_5-near-miss-20261212-231832",
+  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_5-near-miss-20261213-000612",
   "runs": 5,
   "pairs": 8,
   "renders_per_engine": 160,
-  "bench_wall_s": 202.6
+  "bench_wall_s": 197.7
 }

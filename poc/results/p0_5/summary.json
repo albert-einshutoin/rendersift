@@ -1,7 +1,7 @@
 {
   "meta": {
     "environment": {
-      "date": "2026-12-09T07:31:59+00:00",
+      "date": "2026-12-12T15:51:56+00:00",
       "cpu": "Apple M4",
       "cores": 10,
       "ram_bytes": 34359738368,
@@ -11,7 +11,7 @@
       "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
       "node": "v24.22.1",
       "servo_crate": "0.8.0",
-      "servo_bin": "$P0_CACHE/target/release/servo-render",
+      "servo_bin": "<outside repo>/servo-render-fix",
       "playwright": "1.65.3",
       "chromium": "159.0.8154.6",
       "chromium_launch": {
@@ -19,7 +19,7 @@
         "headless": true
       }
     },
-    "work_dir": "$P0_CACHE/runs/p0_5-20261209-155104",
+    "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_5-20261213-001007",
     "phases": [
       "ablation",
       "det",
@@ -29,7 +29,7 @@
     "runs_pairs": 5,
     "runs_det": 10,
     "renders_per_engine": 1680,
-    "bench_wall_s": 2455.0
+    "bench_wall_s": 2509.1
   },
   "n_bug_cases": 40,
   "n_clean_cases": 20,
@@ -37,6 +37,18 @@
   "recall": {
     "servo": 1.0,
     "chromium": 1.0
+  },
+  "recall_levels": {
+    "servo": {
+      "lenient": 40,
+      "element": 36,
+      "strict": 28
+    },
+    "chromium": {
+      "lenient": 40,
+      "element": 36,
+      "strict": 28
+    }
   },
   "servo_recall_vs_chromium": 1.0,
   "chromium_hits": 40,
@@ -72,23 +84,23 @@
   "timing": {
     "servo": {
       "checks": 300,
-      "check_median_ms": 1351.2,
-      "check_p90_ms": 1572.9,
-      "ttf_median_ms": 929.9,
-      "ttf_p90_ms": 1151.3,
-      "detector_median_ms": 5.0,
+      "check_median_ms": 1399.9,
+      "check_p90_ms": 1811.6,
+      "ttf_median_ms": 967.8,
+      "ttf_p90_ms": 1352.9,
+      "detector_median_ms": 4.0,
       "detector_p90_ms": 8.0,
-      "diff_median_ms": 17.9
+      "diff_median_ms": 17.1
     },
     "chromium": {
       "checks": 300,
-      "check_median_ms": 1007.8,
-      "check_p90_ms": 1329.1,
-      "ttf_median_ms": 997.6,
-      "ttf_p90_ms": 1318.7,
+      "check_median_ms": 1058.1,
+      "check_p90_ms": 1378.4,
+      "ttf_median_ms": 1045.3,
+      "ttf_p90_ms": 1369.5,
       "detector_median_ms": 2.0,
       "detector_p90_ms": 2.0,
-      "diff_median_ms": 10.7
+      "diff_median_ms": 10.8
     }
   },
   "agreement": {
@@ -340,7 +352,7 @@
       "within_tolerance": 1,
       "deterministic_findings": 2,
       "unstable": [
-        "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
+        "v01-board@1280x800 (2 variants, bbox 474,300,3,117)"
       ]
     },
     {
@@ -353,7 +365,7 @@
       "within_tolerance": 2,
       "deterministic_findings": 2,
       "unstable": [
-        "v01-board@1280x800 (2 variants, bbox sub-tolerance)"
+        "v01-board@1280x800 (3 variants, bbox sub-tolerance)"
       ]
     },
     {
@@ -366,7 +378,7 @@
       "within_tolerance": 2,
       "deterministic_findings": 2,
       "unstable": [
-        "v01-board@1280x800 (3 variants, bbox sub-tolerance)"
+        "v01-board@1280x800 (2 variants, bbox sub-tolerance)"
       ]
     },
     {
@@ -379,7 +391,7 @@
       "within_tolerance": 0,
       "deterministic_findings": 2,
       "unstable": [
-        "h02-iframes-animation@1280x800 (3 variants, bbox 88,108,1104,275)",
+        "h02-iframes-animation@1280x800 (5 variants, bbox 88,108,1104,275)",
         "v01-board@1280x800 (3 variants, bbox 474,300,3,117)"
       ]
     },
@@ -420,7 +432,7 @@
       "within_tolerance": 48,
       "deterministic_findings": 48,
       "unstable": [
-        "v01-board@1280x800 (3 variants, bbox sub-tolerance)"
+        "v01-board@1280x800 (2 variants, bbox sub-tolerance)"
       ]
     },
     {
@@ -428,16 +440,15 @@
       "phase": "det",
       "mode": "none",
       "cases": 48,
-      "deterministic_png": 43,
-      "deterministic_png_and_file": 43,
+      "deterministic_png": 44,
+      "deterministic_png_and_file": 44,
       "within_tolerance": 45,
       "deterministic_findings": 48,
       "unstable": [
-        "h02-iframes-animation@1280x800 (4 variants, bbox 88,108,1104,275)",
-        "h02-iframes-animation@390x844 (4 variants, bbox 16,77,358,487)",
+        "h02-iframes-animation@1280x800 (3 variants, bbox 88,108,1104,275)",
+        "h02-iframes-animation@390x844 (4 variants, bbox 16,80,358,484)",
         "v01-board@1280x800 (3 variants, bbox 474,300,3,117)",
-        "v01-board@390x844 (2 variants, bbox sub-tolerance)",
-        "v02-settings@390x844 (2 variants, bbox sub-tolerance)"
+        "v01-board@390x844 (2 variants, bbox sub-tolerance)"
       ]
     },
     {
@@ -445,11 +456,13 @@
       "phase": "pairs",
       "mode": "full",
       "cases": 120,
-      "deterministic_png": 120,
-      "deterministic_png_and_file": 120,
+      "deterministic_png": 119,
+      "deterministic_png_and_file": 119,
       "within_tolerance": 120,
       "deterministic_findings": 120,
-      "unstable": []
+      "unstable": [
+        "b08-button-clipped@1280x800/after (2 variants, bbox sub-tolerance)"
+      ]
     },
     {
       "engine": "servo",
@@ -461,7 +474,7 @@
       "within_tolerance": 1,
       "deterministic_findings": 1,
       "unstable": [
-        "h02-iframes-animation@1280x800 (10 variants, bbox 90,90,1102,294)"
+        "h02-iframes-animation@1280x800 (10 variants, bbox 89,90,1103,294)"
       ]
     },
     {
@@ -474,7 +487,7 @@
       "within_tolerance": 1,
       "deterministic_findings": 1,
       "unstable": [
-        "h02-iframes-animation@1280x800 (10 variants, bbox 90,90,1102,294)"
+        "h02-iframes-animation@1280x800 (10 variants, bbox 89,90,1103,294)"
       ]
     },
     {
@@ -498,7 +511,7 @@
       "within_tolerance": 1,
       "deterministic_findings": 2,
       "unstable": [
-        "h02-iframes-animation@1280x800 (10 variants, bbox 88,106,1104,278)"
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,104,1104,280)"
       ]
     },
     {
@@ -522,9 +535,9 @@
       "deterministic_png": 1,
       "deterministic_png_and_file": 1,
       "within_tolerance": 1,
-      "deterministic_findings": 2,
+      "deterministic_findings": 1,
       "unstable": [
-        "h02-iframes-animation@1280x800 (10 variants, bbox 88,106,1104,278)"
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,104,1104,280)"
       ]
     },
     {
@@ -543,13 +556,14 @@
       "phase": "det",
       "mode": "none",
       "cases": 48,
-      "deterministic_png": 46,
-      "deterministic_png_and_file": 46,
-      "within_tolerance": 46,
-      "deterministic_findings": 47,
+      "deterministic_png": 45,
+      "deterministic_png_and_file": 45,
+      "within_tolerance": 45,
+      "deterministic_findings": 45,
       "unstable": [
-        "h02-iframes-animation@1280x800 (10 variants, bbox 88,103,1104,281)",
-        "h02-iframes-animation@390x844 (10 variants, bbox 16,77,358,488)"
+        "h01-canvas-chart@1280x800 (2 variants, bbox 989,711,43,16)",
+        "h02-iframes-animation@1280x800 (10 variants, bbox 88,106,1104,278)",
+        "h02-iframes-animation@390x844 (10 variants, bbox 16,78,358,487)"
       ]
     },
     {
@@ -563,14 +577,14 @@
       "deterministic_findings": 120,
       "unstable": [
         "b08-button-clipped@390x844/after (2 variants, bbox sub-tolerance)",
-        "b08-button-clipped@390x844/before (4 variants, bbox sub-tolerance)",
-        "b12-header-grows@390x844/after (3 variants, bbox sub-tolerance)",
+        "b08-button-clipped@390x844/before (3 variants, bbox sub-tolerance)",
+        "b12-header-grows@390x844/after (2 variants, bbox sub-tolerance)",
         "b12-header-grows@390x844/before (3 variants, bbox sub-tolerance)",
         "b18-grid-shift@1280x800/after (2 variants, bbox sub-tolerance)",
         "b18-grid-shift@390x844/after (3 variants, bbox sub-tolerance)",
         "b18-grid-shift@390x844/before (3 variants, bbox sub-tolerance)",
-        "c08-theme-color@390x844/after (5 variants, bbox sub-tolerance)",
-        "c08-theme-color@390x844/before (4 variants, bbox sub-tolerance)"
+        "c08-theme-color@390x844/after (2 variants, bbox sub-tolerance)",
+        "c08-theme-color@390x844/before (3 variants, bbox sub-tolerance)"
       ]
     }
   ],
@@ -588,7 +602,7 @@
       "case": "v01-board@1280x800",
       "mode": "animations",
       "runs": 10,
-      "distinct_png": 3,
+      "distinct_png": 2,
       "bbox": "474,300,3,117"
     },
     {
@@ -603,6 +617,22 @@
       "engine": "chromium",
       "case": "v01-board@1280x800",
       "mode": "css",
+      "runs": 10,
+      "distinct_png": 3,
+      "bbox": "sub-tolerance"
+    },
+    {
+      "engine": "chromium",
+      "case": "h02-iframes-animation@1280x800",
+      "mode": "full",
+      "runs": 10,
+      "distinct_png": 1,
+      "bbox": ""
+    },
+    {
+      "engine": "chromium",
+      "case": "v01-board@1280x800",
+      "mode": "full",
       "runs": 10,
       "distinct_png": 2,
       "bbox": "sub-tolerance"
@@ -610,25 +640,9 @@
     {
       "engine": "chromium",
       "case": "h02-iframes-animation@1280x800",
-      "mode": "full",
-      "runs": 10,
-      "distinct_png": 1,
-      "bbox": ""
-    },
-    {
-      "engine": "chromium",
-      "case": "v01-board@1280x800",
-      "mode": "full",
-      "runs": 10,
-      "distinct_png": 3,
-      "bbox": "sub-tolerance"
-    },
-    {
-      "engine": "chromium",
-      "case": "h02-iframes-animation@1280x800",
       "mode": "none",
       "runs": 10,
-      "distinct_png": 3,
+      "distinct_png": 5,
       "bbox": "88,108,1104,275"
     },
     {
@@ -677,7 +691,7 @@
       "mode": "animations",
       "runs": 10,
       "distinct_png": 10,
-      "bbox": "90,90,1102,294"
+      "bbox": "89,90,1103,294"
     },
     {
       "engine": "servo",
@@ -693,7 +707,7 @@
       "mode": "css",
       "runs": 10,
       "distinct_png": 10,
-      "bbox": "90,90,1102,294"
+      "bbox": "89,90,1103,294"
     },
     {
       "engine": "servo",
@@ -725,7 +739,7 @@
       "mode": "none",
       "runs": 10,
       "distinct_png": 10,
-      "bbox": "88,106,1104,278"
+      "bbox": "88,104,1104,280"
     },
     {
       "engine": "servo",
@@ -757,7 +771,7 @@
       "mode": "waapi",
       "runs": 10,
       "distinct_png": 10,
-      "bbox": "88,106,1104,278"
+      "bbox": "88,104,1104,280"
     },
     {
       "engine": "servo",
@@ -788,9 +802,9 @@
       "met": true
     },
     {
-      "metric": "Deterministic output after stabilization (both engines, P0 + P0.5 fixtures)",
+      "metric": "Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below)",
       "threshold": ">= 100%",
-      "actual": 0.9702,
+      "actual": 0.9673,
       "met": false
     }
   ]

@@ -43,6 +43,9 @@ def summarize(run, cases: list[dict], agree: list[dict], det: list[dict]) -> dic
     s = {
         "meta": run.meta, "n_bug_cases": len(bug), "n_clean_cases": len(clean), "runs": len(run.runs()),
         "recall": {e: _pct(len(hit[e]), len(bug)) for e in ENGINES},
+        "recall_levels": {e: {"lenient": len(hit[e]),
+                              "element": sum(by[(e, k)]["hit_element"] for k in bug),
+                              "strict": sum(by[(e, k)]["hit_strict"] for k in bug)} for e in ENGINES},
         "servo_recall_vs_chromium": _pct(len(hit["servo"] & hit["chromium"]), len(hit["chromium"])),
         "chromium_hits": len(hit["chromium"]),
         "chromium_misses": sorted(set(bug) - hit["chromium"]),
@@ -170,11 +173,18 @@ def block_thresholds(s: dict) -> list[str]:
     return out
 
 
+def _recall(s: dict, engine: str) -> str:
+    """Headline recall cell: A (lenient) first, B and C beside it (owner decision Q3)."""
+    lv, n = s["recall_levels"][engine], s["n_bug_cases"]
+    return f"**A {lv['lenient']}/{n}** (B {lv['element']}/{n}, C {lv['strict']}/{n})"
+
+
 def block_headline(s: dict) -> list[str]:
     t, a = s["timing"], s["agreement"]["new"]
     return [
         f"| | Servo | Chromium |", "|---|---|---|",
-        f"| Recall (bug type, target id on the finding's or related element or their ancestors, every run; stricter levels in the match table), {s['n_bug_cases']} bug cases | {_p(s['recall']['servo'])} | {_p(s['recall']['chromium'])} |",
+        f"| Recall, {s['n_bug_cases']} bug cases: **A** lenient (bug type, target id on the finding's or related element or their ancestors, every run), "
+        f"with **B** element or ancestor and **C** strict `#target` beside it (match table) | {_recall(s, 'servo')} | {_recall(s, 'chromium')} |",
         f"| False positives, {s['n_clean_cases']} clean cases | {_p(s['fp']['servo'])} | {_p(s['fp']['chromium'])} |",
         f"| Localization (same-engine diff touches the bug), {s['n_bug_cases']} bug cases | {_p(s['localization']['servo'])} | {_p(s['localization']['chromium'])} |",
         f"| Warm check time (before + after + detector + diff), median / p90 | {t['servo']['check_median_ms']} / {t['servo']['check_p90_ms']} ms | {t['chromium']['check_median_ms']} / {t['chromium']['check_p90_ms']} ms |",
