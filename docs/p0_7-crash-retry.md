@@ -12,7 +12,7 @@ P0.7 follows the P0.6 open questions ([p0_6-teardown.md](p0_6-teardown.md), "Ope
 
 ## Crash retry: a mitigation, not a fix
 
-**The retry does not fix the crash. It only hides its cost.** The root cause of the SIGSEGV is still unknown. It was seen only on the first job of a process, in Servo's font service at start-up. P0.6 crash-check counts over 200 starts per mode: `signal` 5/200, `deferred` 1/200, `fixed200` 0/200 (2/200 in an earlier partial run), `none` 0/200, `reuse` 0/200. The retry runs as the first job of a fresh process, which is exactly where the crash happens, so a retry can crash too.
+**The retry does not fix the crash. It only hides its cost.** The root cause of the SIGSEGV was unknown at P0.7; it has since been found and fixed in `servo-render`, see [servo-start-crash.md](servo-start-crash.md). It was seen only on the first job of a process, in Servo's font service at start-up. P0.6 crash-check counts over 200 starts per mode: `signal` 5/200, `deferred` 1/200, `fixed200` 0/200 (2/200 in an earlier partial run), `none` 0/200, `reuse` 0/200. The retry runs as the first job of a fresh process, which is exactly where the crash happens, so a retry can crash too.
 
 What the sequential harness (`p0_6.run`, phases `seq` and `diag`) does now:
 

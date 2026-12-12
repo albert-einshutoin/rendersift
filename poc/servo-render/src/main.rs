@@ -253,6 +253,10 @@ impl Engine {
             // WebView holds one document at a time, like a fresh WebView per job.
             prefs.session_history_max_length = 0;
         }
+        if let Err(e) = warm_up_gl() {
+            // Not fatal here: every job would then fail on its own context with this error.
+            eprintln!("servo-render: GL warm-up failed: {e}");
+        }
         let servo = ServoBuilder::default()
             .preferences(prefs)
             .event_loop_waker(Box::new(Waker(wake.clone())))
@@ -579,6 +583,18 @@ impl Engine {
     }
 }
 
+/// Start-up SIGSEGV fix (docs/servo-start-crash.md). The first `SoftwareRenderingContext` runs
+/// OpenGL's one-time init (`CGLChoosePixelFormat`), which reads the main bundle's info dictionary
+/// through CoreFoundation. `ServoBuilder::build` spawns Servo's `SystemFontService` thread, whose
+/// first CoreText call reads the same dictionary. When both run at once (the first job right after
+/// start-up), CoreFoundation can crash on the font thread. Doing the GL init here, before Servo
+/// exists, means the two never overlap. Must be called before `ServoBuilder::build`.
+fn warm_up_gl() -> Result<(), String> {
+    SoftwareRenderingContext::new(PhysicalSize::new(1, 1))
+        .map(drop)
+        .map_err(|e| format!("rendering context: {e:?}"))
+}
+
 fn unwrap_wait<T>(wait: Wait<T>, what: &str) -> Result<T, (&'static str, String)> {
     match wait {
         Wait::Done(value) => Ok(value),
@@ -636,4 +652,20 @@ fn main() {
     engine.views.borrow_mut().clear();
     // Dropping `Servo` sends Exit to the constellation and spins until shutdown completes.
     drop(engine);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warm_up_gl_creates_a_context_before_servo_exists() {
+        assert_eq!(warm_up_gl(), Ok(()));
+    }
+
+    #[test]
+    fn warm_up_gl_can_run_again_after_the_first_init() {
+        assert_eq!(warm_up_gl(), Ok(()));
+        assert_eq!(warm_up_gl(), Ok(()));
+    }
 }
