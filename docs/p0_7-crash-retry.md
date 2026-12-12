@@ -8,11 +8,11 @@ P0.7 follows the P0.6 open questions ([p0_6-teardown.md](p0_6-teardown.md), "Ope
 |---|---|---|
 | Q1 | 8-parallel use | The pre-check runs **sequentially** by default. x8 parallelism is not used for now. The throughput phase (`tput`) still measures x4/x8, and it does not retry. |
 | Q2 | A readiness fix for the x8 differences | Not now. It is out of scope while x8 is not used. |
-| Q3 | Start-up crashes | Retry a job lost to a crash, on a fresh process (below). The root cause stays an **open question**. |
+| Q3 | Start-up crashes | Retry a job lost to a crash, on a fresh process (below). The root cause stayed an **open question** at P0.7 (later: likely cause and a mitigation, see [servo-start-crash.md](servo-start-crash.md)). |
 
 ## Crash retry: a mitigation, not a fix
 
-**The retry does not fix the crash. It only hides its cost.** The root cause of the SIGSEGV was unknown at P0.7; it has since been found and fixed in `servo-render`, see [servo-start-crash.md](servo-start-crash.md). It was seen only on the first job of a process, in Servo's font service at start-up. P0.6 crash-check counts over 200 starts per mode: `signal` 5/200, `deferred` 1/200, `fixed200` 0/200 (2/200 in an earlier partial run), `none` 0/200, `reuse` 0/200. The retry runs as the first job of a fresh process, which is exactly where the crash happens, so a retry can crash too.
+**The retry does not fix the crash. It only hides its cost.** The root cause of the SIGSEGV was unknown at P0.7. A later investigation found a likely cause (a race between Servo's font enumeration and the first OpenGL context's one-time init; not proven) and added a mitigation in `servo-render` that cut crashes from 7/600 to 0/600 in our runs, see [servo-start-crash.md](servo-start-crash.md). The retry stays useful: the mitigation is not shown to remove the crash. It was seen only on the first job of a process, in Servo's font service at start-up. P0.6 crash-check counts over 200 starts per mode: `signal` 5/200, `deferred` 1/200, `fixed200` 0/200 (2/200 in an earlier partial run), `none` 0/200, `reuse` 0/200. The retry runs as the first job of a fresh process, which is exactly where the crash happens, so a retry can crash too.
 
 What the sequential harness (`p0_6.run`, phases `seq` and `diag`) does now:
 
@@ -74,7 +74,7 @@ It covers:
 
 ## Not done here
 
-- The root cause of the SIGSEGV is not investigated.
+- The root cause of the SIGSEGV is not investigated here (see [servo-start-crash.md](servo-start-crash.md) for the later investigation; the cause is still a hypothesis).
 - No retry in the x4/x8 throughput phase.
 - No readiness fix.
 - No new measurement run. The committed P0.6 summaries were made before the `retries` column existed, and they read as 0 retries.

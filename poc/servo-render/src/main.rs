@@ -583,12 +583,14 @@ impl Engine {
     }
 }
 
-/// Start-up SIGSEGV fix (docs/servo-start-crash.md). The first `SoftwareRenderingContext` runs
-/// OpenGL's one-time init (`CGLChoosePixelFormat`), which reads the main bundle's info dictionary
-/// through CoreFoundation. `ServoBuilder::build` spawns Servo's `SystemFontService` thread, whose
-/// first CoreText call reads the same dictionary. When both run at once (the first job right after
-/// start-up), CoreFoundation can crash on the font thread. Doing the GL init here, before Servo
-/// exists, means the two never overlap. Must be called before `ServoBuilder::build`.
+/// Start-up SIGSEGV mitigation (docs/servo-start-crash.md). In every crash report, Servo's
+/// `SystemFontService` thread (started by `ServoBuilder::build`) crashes in CoreFoundation during
+/// its first font enumeration while the main thread creates the first job's GL context
+/// (`CGLChoosePixelFormat`, OpenGL's one-time init). Hypothesis, not proven: the two inits race on
+/// CoreFoundation bundle state. Creating one context here, before Servo exists, runs the GL init
+/// first so the two no longer overlap, but only if it succeeds: a failure is logged by the caller
+/// and start-up continues unprotected. Measured: 7/600 crashes before, 0/600 after. Must be called
+/// before `ServoBuilder::build`.
 fn warm_up_gl() -> Result<(), String> {
     SoftwareRenderingContext::new(PhysicalSize::new(1, 1))
         .map(drop)
