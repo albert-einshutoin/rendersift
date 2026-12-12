@@ -50,8 +50,9 @@ use servo::{
     WebViewBuilder, WebViewDelegate,
 };
 use servo_base::generic_channel::GenericCallback;
-use url::Url;
+use url::{Origin, Url};
 
+mod load_origin;
 mod net_errors;
 
 const READY_POLL: Duration = Duration::from_millis(50);
@@ -148,9 +149,15 @@ struct JobResult {
     /// own wall clock to see how long the job waited before servo-render picked it up).
     t_job_ms: Option<f64>,
     /// P0.8: subresource loads that failed at the network level during the job (see
-    /// `net_errors`). Any makes an otherwise ok job `load_failed`.
+    /// `net_errors`), on any origin. A same-origin one (or one of unknown URL) makes an otherwise
+    /// ok job `load_failed`; third-party ones only add `third_party_load_warnings`.
     net_error_count: usize,
     net_errors: Vec<String>,
+    /// Distinct URLs on other origins than the page whose load failed at the network level (see
+    /// `load_origin`). Left out of the result line when empty, so results without one are
+    /// unchanged. Listed whatever the status, `load_failed` included.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    third_party_load_warnings: Vec<String>,
 }
 
 struct WakeFlag {
@@ -425,6 +432,7 @@ impl Engine {
             Err(e) => return fail(result, "error", format!("bad url: {e}")),
         };
         net_errors::reset();
+        let job_url = url.clone();
         // `_context` outlives the teardown spin below, as before P0.6.
         let (_context, webview, delegate) = match self.open(job, url) {
             Ok(view) => view,
@@ -432,7 +440,10 @@ impl Engine {
         };
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
-        let outcome = outcome.and_then(|()| self.check_loads(&mut result));
+        let outcome = outcome.and_then(|()| {
+            let page = load_origin::page_origins(&job_url, webview.url().as_ref());
+            check_loads(&mut result, net_errors::take(), &page)
+        });
         result.load_complete = delegate.load_complete.get();
         result.console_errors = delegate.console_errors.borrow().clone();
         let failed = outcome.is_err();
@@ -463,24 +474,6 @@ impl Engine {
             result.teardown_ms = Some(ms(t_teardown.elapsed()));
         }
         result
-    }
-
-    /// P0.8: an ok capture whose subresource loads failed is `load_failed`: the page may show a
-    /// fallback font or an app that never got its data, so its findings are not the page's.
-    fn check_loads(&self, result: &mut JobResult) -> Result<(), (&'static str, String)> {
-        let seen = net_errors::take();
-        result.net_error_count = seen.count;
-        result.net_errors = seen.messages;
-        if seen.count == 0 {
-            return Ok(());
-        }
-        Err((
-            "load_failed",
-            format!(
-                "{} subresource load(s) failed at the network level",
-                seen.count
-            ),
-        ))
     }
 
     /// A WebView showing `url`: a fresh one per job, or in `reuse` mode the cached one for this
@@ -634,6 +627,30 @@ fn unwrap_wait<T>(wait: Wait<T>, what: &str) -> Result<T, (&'static str, String)
     }
 }
 
+/// P0.8: an ok capture whose same-origin subresource loads failed is `load_failed`: the page may
+/// show a fallback font or an app that never got its data, so its findings are not the page's.
+/// Failed third-party loads are listed in `third_party_load_warnings` and leave the status alone.
+fn check_loads(
+    result: &mut JobResult,
+    seen: net_errors::NetErrors,
+    page: &[Origin],
+) -> Result<(), (&'static str, String)> {
+    let split = load_origin::split(&seen.failed_urls, page);
+    result.net_error_count = seen.count;
+    result.net_errors = seen.messages;
+    result.third_party_load_warnings = split.third_party;
+    if split.same_origin == 0 {
+        return Ok(());
+    }
+    Err((
+        "load_failed",
+        format!(
+            "{} subresource load(s) failed at the network level",
+            seen.count
+        ),
+    ))
+}
+
 fn fail(mut result: JobResult, status: &str, error: String) -> JobResult {
     result.status = status.into();
     result.error = Some(error);
@@ -692,6 +709,66 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PAGE: &str = "http://127.0.0.1:8765/b02/index.html";
+    const CDN: &str = "https://cdn.example.com/inter.woff2";
+    const SAME: &str = "http://127.0.0.1:8765/data.json";
+
+    fn errors(urls: &[&str]) -> net_errors::NetErrors {
+        net_errors::NetErrors {
+            count: urls.len(),
+            messages: urls.iter().map(|u| format!("network error: {u}")).collect(),
+            failed_urls: urls.iter().map(|u| Some((*u).to_owned())).collect(),
+        }
+    }
+
+    fn check(urls: &[&str]) -> (Result<(), (&'static str, String)>, JobResult) {
+        let page = load_origin::page_origins(&Url::parse(PAGE).unwrap(), None);
+        let mut result = JobResult::default();
+        let outcome = check_loads(&mut result, errors(urls), &page);
+        (outcome, result)
+    }
+
+    #[test]
+    fn third_party_only_failure_stays_ok_with_a_warning() {
+        let (outcome, result) = check(&[CDN, CDN]);
+        assert_eq!(outcome, Ok(()));
+        assert_eq!(result.third_party_load_warnings, vec![CDN.to_owned()]);
+        assert_eq!(result.net_error_count, 2);
+    }
+
+    #[test]
+    fn same_origin_failure_is_load_failed() {
+        let (outcome, result) = check(&[SAME]);
+        let (status, error) = outcome.unwrap_err();
+        assert_eq!(status, "load_failed");
+        assert_eq!(error, "1 subresource load(s) failed at the network level");
+        assert!(result.third_party_load_warnings.is_empty());
+    }
+
+    #[test]
+    fn mixed_failure_is_load_failed_and_lists_the_third_party_part() {
+        let (outcome, result) = check(&[CDN, SAME]);
+        assert_eq!(outcome.unwrap_err().0, "load_failed");
+        assert_eq!(result.third_party_load_warnings, vec![CDN.to_owned()]);
+        assert_eq!(result.net_error_count, 2);
+    }
+
+    #[test]
+    fn no_failure_leaves_the_result_line_as_before() {
+        let (outcome, result) = check(&[]);
+        assert_eq!(outcome, Ok(()));
+        let line = serde_json::to_value(&result).unwrap();
+        assert!(line.get("third_party_load_warnings").is_none());
+        assert_eq!(line["net_error_count"], 0);
+    }
+
+    #[test]
+    fn warnings_are_in_the_result_line() {
+        let (_, result) = check(&[CDN]);
+        let line = serde_json::to_value(&result).unwrap();
+        assert_eq!(line["third_party_load_warnings"], serde_json::json!([CDN]));
+    }
 
     #[test]
     fn warm_up_gl_creates_a_context_before_servo_exists() {

@@ -11,7 +11,9 @@ import unittest
 HARNESS = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))
 
-from p0.servo import LOAD_FAILED, ServoProcessError, render_until_loaded  # noqa: E402
+from p0.servo import (  # noqa: E402
+    LOAD_FAILED, THIRD_PARTY_RETRIES, THIRD_PARTY_WARNINGS, ServoProcessError, render_until_loaded,
+)
 
 JOB = {"id": "p1#0", "timeout_ms": 1000}
 
@@ -33,6 +35,19 @@ class FakeEngine:
 
 def failed(n: int = 2) -> dict:
     return {"status": LOAD_FAILED, "net_error_count": n, "net_errors": [f"network error: reset x{n}"]}
+
+
+CDN = "https://cdn.example.com/inter.woff2"
+
+
+def warned(n: int = 1) -> dict:
+    """ok, but a third-party load failed."""
+    return {"status": "ok", "net_error_count": n, "net_errors": [f"network error: dns x{n}"],
+            THIRD_PARTY_WARNINGS: [CDN]}
+
+
+def mixed() -> dict:
+    return {**failed(2), THIRD_PARTY_WARNINGS: [CDN]}
 
 
 class RenderUntilLoaded(unittest.TestCase):
@@ -66,6 +81,39 @@ class RenderUntilLoaded(unittest.TestCase):
         eng = FakeEngine({"status": "timeout"})
         self.assertEqual(self.run_it(eng)["load_retries"], 0)
         self.assertEqual(len(eng.jobs), 1)
+
+    def test_ok_render_has_no_third_party_retries(self):
+        res = self.run_it(FakeEngine({"status": "ok"}))
+        self.assertEqual(res["third_party_retries"], 0)
+
+    def test_third_party_only_failure_is_retried_once_then_kept_ok_with_warning(self):
+        self.assertEqual(THIRD_PARTY_RETRIES, 1)
+        eng = FakeEngine(warned(1), warned(3))
+        res = self.run_it(eng)
+        self.assertEqual((res["status"], res[THIRD_PARTY_WARNINGS]), ("ok", [CDN]))
+        self.assertEqual((res["third_party_retries"], res["load_retries"]), (1, 0))
+        self.assertEqual((len(eng.jobs), self.sleeps), (2, [0.1]))
+        self.assertEqual(res["net_errors_retried"], 1)
+
+    def test_third_party_failure_that_clears_on_retry_is_plain_ok(self):
+        eng = FakeEngine(warned(), {"status": "ok"})
+        res = self.run_it(eng)
+        self.assertEqual((res["status"], res.get(THIRD_PARTY_WARNINGS)), ("ok", None))
+        self.assertEqual(res["third_party_retries"], 1)
+
+    def test_mixed_failure_follows_load_failed_retries_and_keeps_warnings(self):
+        eng = FakeEngine(mixed(), mixed(), mixed())
+        res = self.run_it(eng, retries=2)
+        self.assertEqual((res["status"], res[THIRD_PARTY_WARNINGS]), (LOAD_FAILED, [CDN]))
+        self.assertEqual((res["load_retries"], res["third_party_retries"]), (2, 0))
+        self.assertEqual(len(eng.jobs), 3)
+
+    def test_load_failed_then_third_party_only_gets_its_one_retry(self):
+        eng = FakeEngine(failed(), warned(), warned())
+        res = self.run_it(eng)
+        self.assertEqual((res["status"], res[THIRD_PARTY_WARNINGS]), ("ok", [CDN]))
+        self.assertEqual((res["load_retries"], res["third_party_retries"]), (1, 1))
+        self.assertEqual(len(eng.jobs), 3)
 
     def test_process_death_propagates(self):
         eng = FakeEngine(failed(), ServoProcessError("signal SIGSEGV"))

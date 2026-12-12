@@ -91,5 +91,29 @@ uv run python -m p0_8.burst                                        # Servo-free 
 
 - **It removes the symptom per render, not the burst.** Under heavier load (more processes, more requests per page) a page could fail 4 times in a row. It then stays `load_failed`, visible and counted, never a silent `ok`. In these runs no render needed more than 2 extra tries.
 - **It depends on a Servo log line.** If a later Servo release rewords or removes `"network error"` in `net::http_loader`, detection goes silent and `p0_8.run --no-load-retry` would show drift again. The unit tests pin the filter, not Servo's wording; re-check after a Servo bump.
-- **Any non-canceled network error counts.** A real site whose third-party resource is down would be `load_failed` on every try. For the fixtures (all local) that never happens: 0 in 600 sequential jobs. For external URLs this is a product decision, so it is not settled here.
+- **Only same-origin network errors fail the page.** A failed load on another origin is a warning, not `load_failed`; see [Third-party load failures](#third-party-load-failures) below.
 - **Safe parallelism.** With the fix, x8 had 0 drift in 5 of 5 reps. Without it, x4 lost loads but did not drift in these runs, and x8 did.
+
+## Third-party load failures
+
+Decided after this PR: a network-level load failure on another origin than the page under test does not fail the job. servo-render keeps inspecting the page and lists the failed URLs in a new optional result field.
+
+| failures in the job | `status` | `third_party_load_warnings` | harness |
+|---|---|---|---|
+| none | unchanged | absent | unchanged |
+| third-party only | `ok` (if nothing else failed) | failed URLs, deduplicated | one re-render, then kept `ok` + warning |
+| any same-origin (or unknown URL) | `load_failed`, as before | the third-party part, if any | re-rendered up to 3 times, as before |
+
+**Result format (additive).** `third_party_load_warnings` is a list of URLs, omitted when empty, so a job without third-party failures prints the same result line as before. `net_error_count`, `net_errors` and the `load_failed` error text keep their meaning: they still count every network error on any origin. `render_until_loaded` adds `third_party_retries` (0 or 1) next to `load_retries`; `load_retries` still counts only `load_failed` re-renders, and `net_errors_retried` now also counts errors in a discarded third-party try. `p0_8.run` appends `third_party_retries` and `third_party_load_warnings` to `renders.csv` and `third_party_warned` (jobs) to `levels.csv`; the existing columns and their order are unchanged.
+
+**What "same origin" means.**
+
+- Origin = scheme + host + port (`url::Url::origin`), with default ports filled in: `http://a.test` and `http://a.test:80` are the same origin; `https://a.test`, `http://a.test:8080` and `http://cdn.a.test` (a subdomain) are each a different origin.
+- **Redirects:** the page's origins are the job URL's origin plus the final document URL's origin (after a document redirect). A failed subresource is judged by the URL of the hop that failed, so a same-origin URL that redirects to a dead CDN is a third-party failure, and a CDN URL that redirects back to the page's origin and fails there is same-origin.
+- **`data:`, `blob:`, `file:`, other non-http(s)/ws(s) URLs, and failures whose URL is unknown** count as same-origin. They stay `load_failed`, so the split can only turn a job `ok` when every failure is proven third-party.
+
+**How a failure gets its URL.** Servo's `network error` line has no URL. Servo runs each fetch in its own tokio task and logs `"<METHOD> request for <url>"` (info, `net::http_loader`) at the start of each network hop. servo-render's logger records the URL per tokio task ID and attaches it to that task's network error. Like the `network error` line itself, this depends on Servo's log wording and task-per-fetch; the unit tests pin the parser, not Servo. If the request line disappeared, every failure would have no URL and the behavior would fall back to the pre-split one (all `load_failed`), not to silent `ok`.
+
+**Retry policy: one re-render, then warn.** A third-party failure does not change the status, so retrying can only refresh the warning. One retry clears a transient reset (no P0.8 render needed more than 2 tries); a persistent outage (DNS failure, dead host) fails every try, and more tries would only cost time. If the retry hits a same-origin failure, the `load_failed` retries take over.
+
+**Checks.** `p0_8.run --levels 1,4,8 --reps 5` with this change: 0 missing / 0 added keys in all 5 reps at every level, 0 `not_ok`, 0 `load_failed` and 0 `third_party_warned` (the fixtures are all on the page's origin); same-origin re-renders at x8 were 12–16 per rep (10–14 in the `after` run above). With the real binary on a local page, a load from `https://third-party.invalid/` gave `ok` + warning, a reset on the page's own server gave `load_failed` with 3 re-renders, and both together gave `load_failed` with the third-party URL listed.
