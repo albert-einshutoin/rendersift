@@ -1,0 +1,2 @@
+# P0.8 result CSVs are written by Python csv (CRLF row ends, as RFC 4180); not trailing whitespace.
+poc/results/p0_8/**/*.csv whitespace=cr-at-eol

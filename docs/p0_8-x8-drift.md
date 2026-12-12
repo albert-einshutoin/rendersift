@@ -78,11 +78,12 @@ uv run python -m p0_8.burst                                        # Servo-free 
 | check | result |
 |---|---|
 | Sequential findings and determinism, `default` + `fixed200` (`p0_6.run --phases seq --modes fixed200,default`, this branch's binary; exit 0) | Same as `default_recycle` in every findings column: detection 40 / 36 / 28 of 40, false positives 0/20, 38/40, determinism 120/120 (111 pixel-identical) for `default`; no crash; 600/600 jobs `ok`, and restarts fell exactly every 100 jobs, so no job was re-rendered |
-| Crash rate, `p0_6.crashes --modes signal --starts 600` (exit 0) | 0 crashes in 600 starts; every start ran its 3 jobs `ok`, none `load_failed` (PR #7: 0/600) |
+| Crash rate, `p0_6.crashes --modes signal --starts 600` (exit 0) | 0 crashes in 600 starts (PR #7: 0/600). `job_statuses` is `ok ok ok` on all 600 rows, so no job, warmup included, was `load_failed` |
 | `make test` (exit 0) | 18 tests OK: 13 existing + 5 new in `tests/test_load_retry.py` |
 | `cargo test --release` in `poc/servo-render` (exit 0) | 6 passed: 2 existing + 4 for the log filter and its per-job buffer |
 
 - **Sequential timing, not part of the bar:** the `default` job end median was 1014.7 ms against 906.6 ms in `default_recycle`, while `fixed200` in the same run moved by only 1.4% (1341.4 vs 1322.7 ms). The paired x1 comparison above, with the same harness and the two binaries back to back, shows no slowdown (57.94 to 57.33 s per 120 renders), so this is attributed to machine state; it was not re-run.
+- **Crash-check job counts:** before this PR, `p0_6.crashes` counted the warmup job in `jobs_ok` without reading its status, and stopped a start at the first non-ok pair job. It now counts `jobs_ok` from each answered job's status, records them in a new `job_statuses` column and runs every job; `status` stays the process outcome (the crash metric). The published P0.6 rows (`crash` with `jobs_ok = 0`, `ok` with 3, no `job_*` rows) mean the same under both rules.
 - **Restart timing, pre-existing:** the restart now comes after job 100 rather than 101. P0.7's `_render_retrying` counts the warmup job, and the reference predates P0.7. It is not changed here.
 
 ## Tradeoffs and limits

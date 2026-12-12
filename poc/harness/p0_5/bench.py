@@ -141,9 +141,9 @@ class Bench:
         finally:
             eng.close()
 
-    def _warmup_servo(self, eng, item):
+    def _warmup_servo(self, eng, item) -> dict:
         job = self.job("servo", "warmup", "x", "warmup", item[5], item[6], item[7], 0, item[9], item[10])
-        eng.render(servo_job(job))
+        return eng.render(servo_job(job))
 
     def _servo_one(self, eng, item, pending):
         phase, mode, case_id, page, variant, url, w, h, run, stab, probe = item
