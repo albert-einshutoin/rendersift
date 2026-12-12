@@ -254,7 +254,8 @@ impl Engine {
             prefs.session_history_max_length = 0;
         }
         if let Err(e) = warm_up_gl() {
-            // Not fatal here: every job would then fail on its own context with this error.
+            // Not fatal: start-up continues without the mitigation. Whether jobs then fail on
+            // their own context is not verified.
             eprintln!("servo-render: GL warm-up failed: {e}");
         }
         let servo = ServoBuilder::default()
@@ -585,12 +586,14 @@ impl Engine {
 
 /// Start-up SIGSEGV mitigation (docs/servo-start-crash.md). In every crash report, Servo's
 /// `SystemFontService` thread (started by `ServoBuilder::build`) crashes in CoreFoundation during
-/// its first font enumeration while the main thread creates the first job's GL context
-/// (`CGLChoosePixelFormat`, OpenGL's one-time init). Hypothesis, not proven: the two inits race on
-/// CoreFoundation bundle state. Creating one context here, before Servo exists, runs the GL init
-/// first so the two no longer overlap, but only if it succeeds: a failure is logged by the caller
-/// and start-up continues unprotected. Measured: 7/600 crashes before, 0/600 after. Must be called
-/// before `ServoBuilder::build`.
+/// its first font enumeration while the main thread creates the first job's GL context (in all 10
+/// reports under surfman's `create_context_descriptor`; in 9 explicitly in `CGLChoosePixelFormat`,
+/// OpenGL's one-time init; 1 has an unsymbolicated top frame). Hypothesis, not proven: the two
+/// inits race on CoreFoundation bundle state. Creating one context here, before Servo exists, runs
+/// OpenGL's one-time init first, but only if it succeeds: a failure is logged by the caller and
+/// start-up continues unprotected. Only the one-time init moves earlier; the first job still
+/// creates its own context while font enumeration may be running. Measured: 7/600 crashes before,
+/// 0/600 after. Must be called before `ServoBuilder::build`.
 fn warm_up_gl() -> Result<(), String> {
     SoftwareRenderingContext::new(PhysicalSize::new(1, 1))
         .map(drop)

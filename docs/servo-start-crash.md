@@ -46,7 +46,7 @@ Thread SystemFontService  KERN_INVALID_ADDRESS at 0x0 (0x8 in some reports)
   (Servo SystemFontService thread start)
 ```
 
-At the same moment, in every report, the main thread is creating the first job's rendering context. How deep it is varies: in 8 of 10 its top frames are `_os_once.cold.1` / `_os_once` / `pthread_once` under `CGLChoosePixelFormat` (inside OpenGL's one-time init, top frames not in CoreFoundation); in 1 the top frame is an unsymbolicated OpenGL frame under `create_context_descriptor`; only in 1 is it inside CoreFoundation's bundle code, shown here:
+At the same moment, in every report, the main thread is creating the first job's rendering context. How deep it is varies: in 8 of 10 its top frames are `_os_once.cold.1` / `_os_once` / `pthread_once` under `CGLChoosePixelFormat` (inside OpenGL's one-time init, top frames not in CoreFoundation); in 1 (report 133610) the top frame is unsymbolicated, with no image name, directly under `create_context_descriptor`, so it is not known whether it is in OpenGL; only in 1 is it inside CoreFoundation's bundle code, shown here:
 
 ```text
 Thread 0 (main), report 133600 (the only one with CoreFoundation frames on main)
@@ -69,7 +69,7 @@ Thread 0 (main), report 133600 (the only one with CoreFoundation frames on main)
 ## Likely mechanism (hypothesis)
 
 1. `ServoBuilder::build` starts Servo's `SystemFontService` thread. Its first act is to list the system font families (`refresh_local_families` → `for_each_available_family` → `CTFontManagerCopyAvailableFontFamilyNames`). On first use, CoreText's font registry looks up main-bundle info-dictionary values (`CFBundleGetValueForInfoDictionaryKey`) to register bundle fonts. (Seen in the crashing stack.)
-2. `servo-render` emits `ready` right after `build()` returns. The harness sends the first job at once, and `Engine::render` creates the first `SoftwareRenderingContext`. Through surfman this calls `CGLChoosePixelFormat`, which runs OpenGL's one-time init. (Seen in all 10 main-thread stacks.) In one report that init is itself in CarbonCore → `CFBundleGetValueForInfoDictionaryKey` → `CFBundleGetLocalInfoDictionary`.
+2. `servo-render` emits `ready` right after `build()` returns. The harness sends the first job at once, and `Engine::render` creates the first `SoftwareRenderingContext`. Through surfman (`create_context_descriptor`) this calls `CGLChoosePixelFormat`, which runs OpenGL's one-time init. (`create_context_descriptor` is in all 10 main-thread stacks; `CGLChoosePixelFormat` appears explicitly in 9; the 10th has an unsymbolicated top frame with no image name.) In one report that init is itself in CarbonCore → `CFBundleGetValueForInfoDictionaryKey` → `CFBundleGetLocalInfoDictionary`.
 3. **Hypothesis, not shown:** the two paths race on shared CoreFoundation bundle state, and the font thread reads a dictionary that is not fully built. The reports do not show that both threads touch the same dictionary object, which thread writes, or the order; in 9 of 10 reports main is not in CoreFoundation at the moment of the crash.
 
 This hypothesis fits what was observed:
@@ -80,7 +80,7 @@ This hypothesis fits what was observed:
 
 ## Mitigation
 
-`Engine::new` calls `warm_up_gl()` before `ServoBuilder::build`. It creates and drops a 1x1 `SoftwareRenderingContext`, so, **when it succeeds**, OpenGL's `pthread_once` init has run on the main thread before the font thread exists, and the first job's context creation no longer overlaps font enumeration. Whether that also completes the CoreFoundation state the font thread needs is part of the hypothesis above. If the warm-up fails, it is only logged (`servo-render: GL warm-up failed: …`) and start-up continues as before, without the mitigation. Cost: `init_ms` (time to `ready`) goes from about 2 ms to about 38 ms on a warm machine (5 runs each), but the first job no longer pays the same GL init, so the time to the first result barely changes. A warm-up failure is logged and not fatal; each job would then fail on its own context with the same error.
+`Engine::new` calls `warm_up_gl()` before `ServoBuilder::build`. It creates and drops a 1x1 `SoftwareRenderingContext`, so, **when it succeeds**, OpenGL's one-time (`pthread_once`) init has run on the main thread before the font thread exists. Only that one-time init moves earlier: the first job still creates its own context after `ServoBuilder::build` has started the font thread, and nothing waits for font enumeration to finish, so that context creation can still overlap it. Whether that also completes the CoreFoundation state the font thread needs is part of the hypothesis above. If the warm-up fails, it is only logged (`servo-render: GL warm-up failed: …`) and start-up continues as before, without the mitigation. Cost: `init_ms` (time to `ready`) goes from about 2 ms to about 38 ms on a warm machine (5 runs each), but the first job no longer pays the same GL init, so the time to the first result barely changes. A warm-up failure is logged and not fatal. What the jobs do after a failed warm-up is not verified (a job's own context creation may or may not fail the same way).
 
 Not chosen:
 
