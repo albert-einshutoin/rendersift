@@ -24,7 +24,7 @@ make p0_5-quick  # smoke run: 4 pairs, 2 P0 pages, 2 runs each, output in /tmp/p
   - Failure images: `docs/p0_5-assets/`.
   - Per-render PNGs and detector JSON: under `$RENDERSIFT_WORK_DIR/runs/` (unset: the system temp dir; never the repo tree, see [p0_7-crash-retry.md](p0_7-crash-retry.md)). They are not committed.
 - **Duration (Apple M4):**
-  - **Full benchmark:** 2455 s, about 41 minutes, for 1680 renders per engine, plus about a minute of analysis. The fixed 300 ms settle is the largest single part, 38% of Servo render time and 47% of Chromium render time. See `run_meta.json`.
+  - **Full benchmark:** 2509.1 s (`bench_wall_s` in `run_meta.json`, the ink-tolerance re-run; the first P0.5 run took 2455 s), about 42 minutes, for 1680 renders per engine, plus about a minute of analysis. The fixed 300 ms settle is the largest single part, 38% of Servo render time and 47% of Chromium render time. See `run_meta.json`.
   - **`make p0_5-quick`:** 6 min 5 s in an independent re-run. Of that, 3 min 24 s was a Servo rebuild and 152 s was the run itself.
   - **Setup:** `cargo build` uses the normal `CARGO_HOME`, as in P0. A cold cache means a full Servo build, which P0 measured.
 
@@ -383,7 +383,7 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
 - **How the value was chosen:** before the full re-run, using only the near-miss set. 2 px is the smallest whole-pixel step that clears n03 on Servo, whose overhang is exactly 2 px; Chromium's is 1 px. The P0.5 bug cases were not used to pick it.
 - **Near-miss set** (`python -m p0_5.near_miss --runs 5`): Servo 1/16 → **0/16**, Chromium 0/16 → **0/16**. Only n03@1280 on Servo changed.
 - **Margin:** n03's Servo overhang is 2 px and the rule now needs more than 2 px, so the margin is 0 px. A 1 px larger overhang on that title would bring the false positive back.
-- **Full P0.5 re-run** (`python -m p0_5.run`, 2513 s): no detection change on either engine. All tables above are from this re-run.
+- **Full P0.5 re-run** (`python -m p0_5.run`; bench 2509.1 s per `run_meta.json`, 2513 s wall time for the whole command including analysis): no detection change on either engine. All tables above are from this re-run.
 
   | | Servo before → after | Chromium before → after |
   |---|---|---|
@@ -425,7 +425,9 @@ Status after P0.6–P0.8, the near-miss run and the ink-tolerance re-run. **Reso
    - D would move the targets to wherever this detector reports, which fits the rule to the tool.
 4. **Near-miss false positive: decided, ink box tolerance 2 px.** Before the change Chromium had 0/16 false positives and Servo 1/16. The Servo one was a 1 px `scrollHeight` difference in the overlap check (n03@1280).
 
-   **Owner decision: the overlap check ignores text ink up to 2 px** (`INK_TOL = 2`), so a 1 px engine difference no longer decides a finding. The value was fixed on the near-miss set before the re-run. Result: near-miss Servo 0/16 and Chromium 0/16; P0.5 recall A/B/C 40/36/28 on both engines, unchanged ("Ink box tolerance re-run" above).
+   **Owner decision: the overlap check ignores text ink up to 2 px** (`INK_TOL = 2`: a box grows only when the ink overhangs it by more than 2 px). The value was fixed on the near-miss set before the re-run.
+   - **Measured result:** near-miss Servo 0/16 and Chromium 0/16; P0.5 recall A/B/C 40/36/28 on both engines, unchanged ("Ink box tolerance re-run" above).
+   - **Open risk (not measured):** the margin is 0 px. On Servo, n03@1280 overhangs by exactly 2 px (`scrollHeight` 28, `clientHeight` 26), and the rule needs more than 2. If a font or engine change made that `scrollHeight` 29, the box would grow again, the designed 1 px overlap would become 4 px, and the false positive would return. The change removes this measured case; it does not make the overlap check immune to a 1 px ink difference in general.
 5. **Localization below the fold: deferred.** The two misses have different causes, measured with the current viewport capture:
    - **b18@390 is below the fold.** The hit finding is at y = 925 in an 844 px viewport, and the in-viewport diff is at most 1/255 on Servo and 0 on Chromium.
    - **b01@1280 is not below the fold.** The widened banner changes 12,578 pixels inside the viewport (x 1159–1279) on both engines. But its tint differs from the page background by at most 14/255, under the 25/255 diff tolerance.
