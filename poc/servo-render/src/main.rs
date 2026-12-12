@@ -52,6 +52,8 @@ use servo::{
 use servo_base::generic_channel::GenericCallback;
 use url::Url;
 
+mod net_errors;
+
 const READY_POLL: Duration = Duration::from_millis(50);
 const MAX_WAKE_WAIT: Duration = Duration::from_millis(5);
 const FIXED_TEARDOWN: Duration = Duration::from_millis(200);
@@ -145,6 +147,10 @@ struct JobResult {
     /// P0.6: job received -> result ready, inside servo-render (the harness subtracts it from its
     /// own wall clock to see how long the job waited before servo-render picked it up).
     t_job_ms: Option<f64>,
+    /// P0.8: subresource loads that failed at the network level during the job (see
+    /// `net_errors`). Any makes an otherwise ok job `load_failed`.
+    net_error_count: usize,
+    net_errors: Vec<String>,
 }
 
 struct WakeFlag {
@@ -418,6 +424,7 @@ impl Engine {
             Ok(url) => url,
             Err(e) => return fail(result, "error", format!("bad url: {e}")),
         };
+        net_errors::reset();
         // `_context` outlives the teardown spin below, as before P0.6.
         let (_context, webview, delegate) = match self.open(job, url) {
             Ok(view) => view,
@@ -425,6 +432,7 @@ impl Engine {
         };
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
+        let outcome = outcome.and_then(|()| self.check_loads(&mut result));
         result.load_complete = delegate.load_complete.get();
         result.console_errors = delegate.console_errors.borrow().clone();
         let failed = outcome.is_err();
@@ -455,6 +463,24 @@ impl Engine {
             result.teardown_ms = Some(ms(t_teardown.elapsed()));
         }
         result
+    }
+
+    /// P0.8: an ok capture whose subresource loads failed is `load_failed`: the page may show a
+    /// fallback font or an app that never got its data, so its findings are not the page's.
+    fn check_loads(&self, result: &mut JobResult) -> Result<(), (&'static str, String)> {
+        let seen = net_errors::take();
+        result.net_error_count = seen.count;
+        result.net_errors = seen.messages;
+        if seen.count == 0 {
+            return Ok(());
+        }
+        Err((
+            "load_failed",
+            format!(
+                "{} subresource load(s) failed at the network level",
+                seen.count
+            ),
+        ))
     }
 
     /// A WebView showing `url`: a fresh one per job, or in `reuse` mode the cached one for this
@@ -633,6 +659,10 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if let Err(e) = net_errors::install() {
+        eprintln!("servo-render: {e}");
+        std::process::exit(2);
+    }
     let started = Instant::now();
     let engine = Engine::new(&args);
     emit(&serde_json::json!({ "event": "ready", "init_ms": ms(started.elapsed()) }));

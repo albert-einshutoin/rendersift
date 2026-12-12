@@ -23,7 +23,7 @@ from p0.bench import SELF, Csv, is_servo, sampler
 from p0.chromium import ChromiumSession, is_chromium
 from p0.metrics import load_rgb, pixel_sha
 from p0.rss import tree_rss
-from p0.servo import ServoEngine, ServoProcessError, check_disk
+from p0.servo import ServoEngine, ServoProcessError, check_disk, render_until_loaded
 from p0_5 import stabilize_js
 from p0_5.bench import SETTLE_MS, TIMEOUT_MS, Bench, _f, findings_sha
 from p0_5.engines import chromium_render, servo_job
@@ -31,8 +31,8 @@ from p0_5.engines import chromium_render, servo_job
 from . import CHROMIUM, DEFAULT_MAX_RETRIES, log, servo_args
 
 JOB_FIELDS = ["label", "job_index", "case", "run", "status", "engine_starts", "recycled", "restart_ms", "t_total_ms",
-              "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads", "retries",
-              "crash_reason"]
+              "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads",
+              "retries", "crash_reason", "load_retries"]
 TPUT_FIELDS = ["label", "rep", "engine", "parallel", "renders", "failures", "wall_s", "pages_per_min", "peak_rss_bytes"]
 TPUT_RENDER_FIELDS = ["label", "rep", "parallel", "case", "status", "error", "png_sha", "findings_sha", "png"]
 _ABS_PATH = re.compile(r"(?:/[^/\s:'\"]+)+/")
@@ -122,8 +122,8 @@ class ModeBench(Bench):
         reasons: list[str] = []
         while True:
             try:
-                res = eng.render(servo_job(job))
-                self.jobs_on_engine += 1
+                res = render_until_loaded(eng, servo_job(job))
+                self.jobs_on_engine += 1 + res["load_retries"]
                 break
             except ServoProcessError as e:
                 eng.kill()  # also removes the dead process' TMPDIR
@@ -176,6 +176,7 @@ class ModeBench(Bench):
             "rss_bytes": rss, "threads": threads,
             "retries": res.get("retries", 0) if engine != CHROMIUM else "",
             "crash_reason": res.get("crash_reason") or "",
+            "load_retries": res.get("load_retries", 0) if engine != CHROMIUM else "",
         })
 
     def _engine_rss(self, engine: str) -> tuple[int, int | str]:
@@ -205,7 +206,7 @@ class ModeBench(Bench):
                     break
                 job = self._tput_job("servo", item, n)
                 try:
-                    res = eng.render(servo_job(job))
+                    res = render_until_loaded(eng, servo_job(job))
                 except ServoProcessError as e:
                     res = {"status": "crash", "error": str(e)}
                     eng.kill()

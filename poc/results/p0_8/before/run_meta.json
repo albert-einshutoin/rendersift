@@ -1,0 +1,19 @@
+{
+  "tag": "before",
+  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_8-before-20261212-190113",
+  "levels": [
+    1,
+    4,
+    8
+  ],
+  "reps": 5,
+  "servo_bin": "servo-render-base",
+  "load_retry": true,
+  "reference": "./poc/results/p0_6/default_recycle",
+  "loadavg_after": [
+    3.67333984375,
+    4.1103515625,
+    5.18896484375
+  ],
+  "wall_s": 476.4
+}

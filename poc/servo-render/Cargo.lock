@@ -6641,6 +6641,7 @@ version = "0.1.0"
 dependencies = [
  "dpi",
  "image",
+ "log",
  "serde",
  "serde_json",
  "servo",
