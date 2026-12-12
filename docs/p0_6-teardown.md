@@ -214,8 +214,8 @@ P0's 1.64x at 8-parallel was measured on other pages and another job shape, so i
 
 - **Teardown beyond documents** (pipeline threads, GPU or font caches): Servo 0.8 has no public signal for them. Watching them would need engine patches, which are out of scope.
 - **Cause of the 64 MiB / 100 jobs growth:** isolating it needs heap profiling inside Servo.
-- **The cause of the x8 differences:** the run did not record font loading state or CPU load per render, and the diag check ran sequentially, not under x8.
-- **A readiness fix for the parallel differences** (for example waiting for `document.fonts.ready` or a stable DOM before the settle): that would change behavior, so it was not tried here.
+- **The cause of the x8 differences:** the run did not record font loading state or CPU load per render, and the diag check ran sequentially, not under x8. *Found in P0.8: subresource loads reset by the kernel's listen backlog cap, not readiness. See [p0_8-x8-drift.md](p0_8-x8-drift.md).*
+- **A readiness fix for the parallel differences** (for example waiting for `document.fonts.ready` or a stable DOM before the settle): that would change behavior, so it was not tried here. *Not needed: P0.8 fixes it in capture instead.*
 - **x8 bimodal throughput:** the machine state was not recorded per rep.
 - **Cold start:** every number here is warm, as in P0.5.
 
@@ -223,6 +223,6 @@ P0's 1.64x at 8-parallel was measured on other pages and another job shape, so i
 
 Decided: Q1 (`signal` by default) and Q2 (restart every 100 jobs), see "Decisions". The three below were answered after P0.6 (sequential by default, no readiness fix for now, retry a crashed job once; the SIGSEGV cause stays open). See [p0_7-crash-retry.md](p0_7-crash-retry.md).
 
-1. **8-parallel use.** Under x8, some renders have other findings than in sequential runs: `fixed200` 1/960, `none` 7/960, `signal` 1/240, `deferred` 2/240, `reuse` 0/240, Chromium 0/960. Should pre-checks run Servo in parallel at all before this is understood?
-2. **A readiness fix** for those renders, for example waiting for fonts or a stable DOM before the settle. It would change behavior and needs its own measurement at x8.
+1. **8-parallel use.** Under x8, some renders have other findings than in sequential runs: `fixed200` 1/960, `none` 7/960, `signal` 1/240, `deferred` 2/240, `reuse` 0/240, Chromium 0/960. Should pre-checks run Servo in parallel at all before this is understood? *P0.8: the cause is failed network loads; with `load_failed` re-rendered, x8 has 0 drift in 5 of 5 reps ([p0_8-x8-drift.md](p0_8-x8-drift.md)).*
+2. **A readiness fix** for those renders, for example waiting for fonts or a stable DOM before the settle. It would change behavior and needs its own measurement at x8. *P0.8: not a readiness problem; no readiness change was made.*
 3. **Start-up crashes.** `signal` crashed 5 times in 200 starts (others 0 to 1 in 200; `fixed200` 2 in 200 in an earlier run), all in Servo's font service at the first job. More restarts mean more starts. Measure more starts, retry a job lost to a crash, or accept the rate?

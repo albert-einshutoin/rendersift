@@ -1,0 +1,19 @@
+{
+  "tag": "after",
+  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_8-after-20261212-190915",
+  "levels": [
+    1,
+    4,
+    8
+  ],
+  "reps": 5,
+  "servo_bin": "servo-render-fix",
+  "load_retry": true,
+  "reference": "./poc/results/p0_6/default_recycle",
+  "loadavg_after": [
+    3.67333984375,
+    3.759765625,
+    4.533203125
+  ],
+  "wall_s": 441.5
+}

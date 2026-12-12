@@ -1,0 +1,17 @@
+{
+  "tag": "no_retry",
+  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_8-no_retry-20261212-194406",
+  "levels": [
+    8
+  ],
+  "reps": 5,
+  "servo_bin": "servo-render-fix",
+  "load_retry": false,
+  "reference": "./poc/results/p0_6/default_recycle",
+  "loadavg_after": [
+    6.86474609375,
+    6.67626953125,
+    9.666015625
+  ],
+  "wall_s": 72.1
+}

@@ -160,3 +160,33 @@ class ServoEngine:
             for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
                 with contextlib.suppress(OSError, ValueError):
                     stream.close()
+
+
+# P0.8: servo-render reports `load_failed` when a subresource load failed at the network level (connection reset,
+# broken pipe): the page may have rendered with a fallback font or without its data, so its findings are not the
+# page's. Servo itself never retries a failed connect; under 8 parallel processes the fixture server's listen backlog
+# overflows and the kernel resets connections in short bursts. The job is rendered again on the same process after a
+# short, growing pause; the result keeps the status of the last try, so a page that keeps failing stays `load_failed`.
+LOAD_FAILED = "load_failed"
+LOAD_RETRIES = 3
+LOAD_RETRY_DELAY_S = 0.25
+
+
+def render_until_loaded(eng: ServoEngine, job: dict, retries: int = LOAD_RETRIES,
+                        delay_s: float = LOAD_RETRY_DELAY_S, sleep=time.sleep) -> dict:
+    """`eng.render(job)`, run again up to `retries` times while it returns `load_failed`. Adds `load_retries`
+    (tries after the first), `net_errors_retried` (network errors seen by the discarded tries) and
+    `net_error_retried_sample` (the first such error). Process deaths
+    (ServoProcessError) propagate to the caller's crash handling unchanged."""
+    res = eng.render(job)
+    tries, discarded, sample = 0, 0, ""
+    while res.get("status") == LOAD_FAILED and tries < retries:
+        tries += 1
+        discarded += int(res.get("net_error_count") or 0)
+        sample = sample or next(iter(res.get("net_errors") or []), "")
+        sleep(delay_s * tries)
+        res = eng.render(job)
+    res["load_retries"] = tries
+    res["net_errors_retried"] = discarded
+    res["net_error_retried_sample"] = sample
+    return res
