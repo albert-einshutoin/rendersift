@@ -359,7 +359,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 
 ## Near-miss clean set (added after P0.5)
 
-Eight more clean pairs, each a harmless change built to sit just under one detector threshold (`poc/fixtures/p0_5/near_miss.json`; `threshold` names it). They are kept out of `pairs.json`, so every number above is unchanged. Same render contract, detector and false-positive rule as the clean pairs: a case is a false positive if any run has a new (type, selector) key. 8 pairs x 2 viewports x 5 runs, 160 renders per engine, all `ok` (`python -m p0_5.near_miss`, about 3.5 min; `poc/results/p0_5/near_miss/`).
+Eight more clean pairs, each a harmless change built to sit just under one detector threshold (`poc/fixtures/p0_5/near_miss.json`; `threshold` names it). The "sits under" column gives the margin measured on both engines. They are kept out of `pairs.json`, so every number above is unchanged. Same render contract, detector and false-positive rule as the clean pairs: a case is a false positive if any run has a new (type, selector) key. 8 pairs x 2 viewports x 5 runs, 160 renders per engine, all `ok` (`python -m p0_5.near_miss`, about 3.5 min; `poc/results/p0_5/near_miss/`).
 
 | pair | sits under | Servo | Chromium |
 |---|---|---|---|
@@ -369,11 +369,11 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
 | n04-desc-fits | clipped-text: `overflow: hidden` on text that fits | 0/2 | 0/2 |
 | n05-note-ribbon | occluded: a tint covers 2 of 5 test points | 0/2 | 0/2 |
 | n06-promo-bleed | horizontal-overflow: banner widened to main's padding edge | 0/2 | 0/2 |
-| n07-nav-extra | nav-wrap: one more link that still fits | 0/2 | 0/2 |
-| n08-header-sticky | covered-by-fixed: sticky header that covers nothing at scroll 0 | 0/2 | 0/2 |
+| n07-nav-extra | nav-wrap: one more link in a 272 px nav slot that wraps; the links span 266.5 px (Servo) / 268.3 px (Chromium), 5.5 / 3.7 px to spare at both viewports | 0/2 | 0/2 |
+| n08-header-sticky | covered-by-fixed: sticky header over a title tucked 1 px under it, rule needs >= 2 px | 0/2 | 0/2 |
 | **total** | | **1/16** | **0/16** |
 
-**The one false positive is an engine difference of 1 px, not a flaky render.** The overlap check extends a box to its `scrollHeight` when that exceeds `clientHeight` by more than 1 px (`inkRect`). For the 26 px-high title at 1280x800, Servo reports `scrollHeight` 28 and Chromium 27 (at 390x844 both report 27). So on Servo the title's ink box reaches 2 px lower, the designed 1 px overlap becomes 3 px, and `overlap #inv-title` fires in every run. The box rects match to 0.02 px. The detector is not changed here: changing the rule would change the published P0.5 rule set, and that is the owner's call (open question 4).
+**The one false positive is an engine difference of 1 px, not a flaky render.** The overlap check extends a box to its `scrollHeight` when that exceeds `clientHeight` by more than 1 px (`inkRect`). For the 26 px-high title at 1280x800, Servo reports `scrollHeight` 28 and Chromium 27 (at 390x844 both report 27). So on Servo the title's ink box reaches 2 px lower, the designed 1 px overlap becomes 3 px, and `overlap #inv-title` fires in every run. The title rects (x, y, width, height) match across engines to 0.025 px. The detector is not changed here: changing the rule would change the published P0.5 rule set, and that is the owner's call (open question 4).
 
 ## Open questions for the owner
 
@@ -406,9 +406,11 @@ Status after P0.6–P0.8 and the near-miss run. **Resolved** = closed by data or
    - It would remove this false positive.
    - It would change the detector rule behind the published numbers, so P0.5 would need a re-run (about 41 min) to show that recall stays at 40/40.
    - **Recommendation:** make the change and re-run, because a 1 px engine difference should not decide a finding. It is not done here.
-5. **Localization below the fold: deferred.** Full-page screenshots would recover only one of the two misses:
+5. **Localization below the fold: deferred.** The two misses have different causes, measured with the current viewport capture:
    - **b18@390 is below the fold.** The hit finding is at y = 925 in an 844 px viewport, and the in-viewport diff is at most 1/255 on Servo and 0 on Chromium.
    - **b01@1280 is not below the fold.** The widened banner changes 12,578 pixels inside the viewport (x 1159–1279) on both engines. But its tint differs from the page background by at most 14/255, under the 25/255 diff tolerance.
+
+   Whether full-page capture would fix them depends on how the diff handles images of different sizes, so it is not a settled answer. In one Chromium trial during review (`full_page=True`, viewport unchanged), both cases counted as localized. That came from the size handling: `diff_mask` in `p0_5/bench.py` pads the smaller image with black, and the padding band crosses the threshold. For b01, 116,800 pixels (146 px of extra width x 800 px) crossed the threshold, and 110,780 for b18. The band overlapped the hit rect, so the trial does not show a content difference. Cropping both images to their common area, and full-page capture on Servo, were not tested.
 
    Reasons for deferring:
    - Full-page capture changes the capture contract on both engines. Servo's screenshot is viewport-only, so `servo-render` would need a resize-to-document step; Chromium's `full_page` works differently.

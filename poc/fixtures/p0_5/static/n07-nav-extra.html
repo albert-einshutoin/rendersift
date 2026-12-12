@@ -1,7 +1,10 @@
 <!doctype html><html lang="en" data-p0-ready="load"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="/shared/p0-probe.js"></script><script src="/p0_5/variant.js"></script><link rel="stylesheet" href="/shared/fonts.css"><link rel="stylesheet" href="/p0_5/p5.css"><title>Clients</title>
 <style>
+/* A fixed-width nav slot that wraps instead of scrolling (p5.css scrolls it on mobile), so the same
+   rule holds at 1280 and 390 and nav-wrap is the detector that would fire if the links did not fit. */
+header.app nav { flex: 0 0 272px; flex-wrap: wrap; gap: 6px; overflow-x: visible; }
 .more { display: none; }
-.after .more { display: inline; }  /* one more nav link that still fits on one row */
+.after .more { display: inline; }  /* one more link: the row still fits the 272 px slot, about 4-6 px to spare */
 </style></head><body>
 <header class="app"><span class="brand">Ledgerly</span><nav id="main-nav" aria-label="Main"><a href="#" aria-current="page">Invoices</a><a href="#">Clients</a><a href="#">Reports</a><a href="#">Settings</a><a class="more" href="#">Help</a></nav></header>
 <main>
