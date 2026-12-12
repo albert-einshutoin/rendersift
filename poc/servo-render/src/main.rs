@@ -642,11 +642,16 @@ fn check_loads(
     if split.same_origin == 0 {
         return Ok(());
     }
+    // The count is same-origin failures only; the third-party rest is named, not counted in.
+    let rest = match seen.count - split.same_origin {
+        0 => String::new(),
+        n => format!(" (+{n} third-party, see third_party_load_warnings)"),
+    };
     Err((
         "load_failed",
         format!(
-            "{} subresource load(s) failed at the network level",
-            seen.count
+            "{} subresource load(s) failed at the network level{rest}",
+            split.same_origin
         ),
     ))
 }
@@ -735,6 +740,21 @@ mod tests {
         assert_eq!(outcome, Ok(()));
         assert_eq!(result.third_party_load_warnings, vec![CDN.to_owned()]);
         assert_eq!(result.net_error_count, 2);
+    }
+
+    #[test]
+    fn error_text_counts_same_origin_failures_and_names_the_third_party_rest() {
+        let (outcome, _) = check(&[SAME, SAME]);
+        assert_eq!(
+            outcome.unwrap_err().1,
+            "2 subresource load(s) failed at the network level"
+        );
+        let (outcome, _) = check(&[CDN, SAME, CDN]);
+        assert_eq!(
+            outcome.unwrap_err().1,
+            "1 subresource load(s) failed at the network level \
+             (+2 third-party, see third_party_load_warnings)"
+        );
     }
 
     #[test]

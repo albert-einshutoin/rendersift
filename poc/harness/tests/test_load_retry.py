@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import pathlib
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HARNESS = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HARNESS))
@@ -119,6 +121,20 @@ class RenderUntilLoaded(unittest.TestCase):
         eng = FakeEngine(failed(), ServoProcessError("signal SIGSEGV"))
         with self.assertRaises(ServoProcessError):
             self.run_it(eng)
+
+
+class RestartCount(unittest.TestCase):
+    """P0.6 restarts servo-render every N jobs; every render on the process counts, retries included."""
+
+    def test_third_party_retry_counts_as_a_job_on_the_engine(self):
+        from p0_6.bench import ModeBench
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="rendersift-test-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        bench = ModeBench(None, tmp / "work", tmp / "out", "signal")
+        eng = FakeEngine(failed(), warned(), {"status": "ok"})
+        with mock.patch("p0.servo.time.sleep"):
+            bench._render_retrying(eng, JOB)
+        self.assertEqual(bench.jobs_on_engine, len(eng.jobs))
 
 
 if __name__ == "__main__":

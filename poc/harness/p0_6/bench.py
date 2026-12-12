@@ -32,7 +32,7 @@ from . import CHROMIUM, DEFAULT_MAX_RETRIES, log, servo_args
 
 JOB_FIELDS = ["label", "job_index", "case", "run", "status", "engine_starts", "recycled", "restart_ms", "t_total_ms",
               "t_job_ms", "t_wait_ms", "teardown_ms", "teardown_signal", "docs_at_start", "rss_bytes", "threads",
-              "retries", "crash_reason", "load_retries"]
+              "retries", "crash_reason", "load_retries", "third_party_retries"]
 TPUT_FIELDS = ["label", "rep", "engine", "parallel", "renders", "failures", "wall_s", "pages_per_min", "peak_rss_bytes"]
 TPUT_RENDER_FIELDS = ["label", "rep", "parallel", "case", "status", "error", "png_sha", "findings_sha", "png"]
 _ABS_PATH = re.compile(r"(?:/[^/\s:'\"]+)+/")
@@ -123,7 +123,7 @@ class ModeBench(Bench):
         while True:
             try:
                 res = render_until_loaded(eng, servo_job(job))
-                self.jobs_on_engine += 1 + res["load_retries"]
+                self.jobs_on_engine += 1 + res["load_retries"] + res["third_party_retries"]
                 break
             except ServoProcessError as e:
                 eng.kill()  # also removes the dead process' TMPDIR
@@ -177,6 +177,7 @@ class ModeBench(Bench):
             "retries": res.get("retries", 0) if engine != CHROMIUM else "",
             "crash_reason": res.get("crash_reason") or "",
             "load_retries": res.get("load_retries", 0) if engine != CHROMIUM else "",
+            "third_party_retries": res.get("third_party_retries", 0) if engine != CHROMIUM else "",
         })
 
     def _engine_rss(self, engine: str) -> tuple[int, int | str]:
