@@ -410,7 +410,11 @@ Status after P0.6–P0.8 and the near-miss run. **Resolved** = closed by data or
    - **b18@390 is below the fold.** The hit finding is at y = 925 in an 844 px viewport, and the in-viewport diff is at most 1/255 on Servo and 0 on Chromium.
    - **b01@1280 is not below the fold.** The widened banner changes 12,578 pixels inside the viewport (x 1159–1279) on both engines. But its tint differs from the page background by at most 14/255, under the 25/255 diff tolerance.
 
-   Whether full-page capture would fix them depends on how the diff handles images of different sizes, so it is not a settled answer. In one Chromium trial during review (`full_page=True`, viewport unchanged), both cases counted as localized. That came from the size handling: `diff_mask` in `p0_5/bench.py` pads the smaller image with black, and the padding band crosses the threshold. For b01, 116,800 pixels (146 px of extra width x 800 px) crossed the threshold, and 110,780 for b18. The band overlapped the hit rect, so the trial does not show a content difference. Cropping both images to their common area, and full-page capture on Servo, were not tested.
+   One Chromium trial during review (`full_page=True`, viewport unchanged) counted both cases as localized, for different reasons. When the images differ in size, `diff_mask` in `p0_5/bench.py` pads the smaller one with black.
+   - **b01@1280: padding only.** The page grows from 1280x800 to 1426x800. All 116,800 over-threshold pixels (146 px x 800 px) are in the padding band, none in the common area, and only the band meets the hit rect. The trial does not show a content difference for b01.
+   - **b18@390: a real difference that full-page capture exposes.** The page is 390x2546 before and 390x2528 after. Of 110,780 over-threshold pixels, 103,760 are in the common area and 7,020 in the padding band (y >= 2528). The hit rect (y = 925, height 371) meets only common-area differences.
+
+   Cropping both images to their common area, and full-page capture on Servo, were not tested.
 
    Reasons for deferring:
    - Full-page capture changes the capture contract on both engines. Servo's screenshot is viewport-only, so `servo-render` would need a resize-to-document step; Chromium's `full_page` works differently.
