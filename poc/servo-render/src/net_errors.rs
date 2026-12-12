@@ -14,8 +14,9 @@
 //! and `net::http_loader` logs `info!("{method:?} request for {url}")` in that task at the start of
 //! every network hop (preflight, request, each redirect hop). The logger keeps the current hop's
 //! URL per task and fails closed: the URL is known only from a request line it parsed (any RFC 9110
-//! token method) until the next `net::http_loader` line of that task (a response, an unparsed
-//! request line) or the hop's failure. A failure with no known URL counts as same-origin.
+//! token method) until the next `net::http_loader` line the logger sees from that task (an Info
+//! response or unparsed request line, a Warn/Error that is not a network error; Debug and Trace
+//! are off) or the hop's failure. A failure with no known URL counts as same-origin.
 
 use std::collections::HashMap;
 use std::hash::Hash;

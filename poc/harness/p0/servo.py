@@ -182,7 +182,8 @@ THIRD_PARTY_RETRIES = 1
 def render_until_loaded(eng: ServoEngine, job: dict, retries: int = LOAD_RETRIES,
                         delay_s: float = LOAD_RETRY_DELAY_S, sleep=time.sleep) -> dict:
     """`eng.render(job)`, run again up to `retries` times while it returns `load_failed`, and up to
-    THIRD_PARTY_RETRIES times while it returns `ok` with third-party load warnings (then kept as is). Adds
+    THIRD_PARTY_RETRIES times while it returns `ok` with third-party load warnings. The two budgets are
+    separate (at most 1 + retries + THIRD_PARTY_RETRIES tries), and the whole last try is returned. Adds
     `load_retries` (load_failed tries after the first), `third_party_retries`, `net_errors_retried` (network
     errors seen by the discarded tries) and `net_error_retried_sample` (the first such error). Process
     deaths (ServoProcessError) propagate to the caller's crash handling unchanged."""
