@@ -1,0 +1,14 @@
+{
+  "_comment": "P0.5 near-miss clean set (Task B, open question 4). Each pair makes a harmless change that lands just under one detector threshold in rs-detect.js; `threshold` names it. Any new finding is a false positive, as for the clean pairs in pairs.json. Kept out of pairs.json so the published P0.5 numbers keep their meaning. `?v=before|after` selects the variant.",
+  "viewports": [[1280, 800], [390, 844]],
+  "pairs": [
+    {"id": "n01-card-nudge", "kind": "clean", "type": "spacing", "detector": "misaligned", "threshold": "card 2 px lower; misaligned needs > 2 px (ALIGN_TOL)", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n01-card-nudge.html", "target": null},
+    {"id": "n02-hero-crop", "kind": "clean", "type": "spacing", "detector": "aspect-ratio", "threshold": "image about 4% wider than natural; aspect-ratio needs > 5% (ASPECT_TOL)", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n02-hero-crop.html", "target": null},
+    {"id": "n03-title-tight", "kind": "clean", "type": "spacing", "detector": "overlap", "threshold": "title and text boxes overlap by 1 px; overlap needs >= 2 px (MIN_OVERLAP)", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n03-title-tight.html", "target": null},
+    {"id": "n04-desc-fits", "kind": "clean", "type": "spacing", "detector": "clipped-text", "threshold": "overflow: hidden on text that fits; clipped-text needs scroll size > client size + 1 px", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n04-desc-fits.html", "target": null},
+    {"id": "n05-note-ribbon", "kind": "clean", "type": "color", "detector": "occluded", "threshold": "a tint covers 2 of 5 test points; occluded needs more than half", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n05-note-ribbon.html", "target": null},
+    {"id": "n06-promo-bleed", "kind": "clean", "type": "spacing", "detector": "horizontal-overflow", "threshold": "banner widened to the edge of main's padding box; overflow needs > 1-2 px past the box or viewport", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n06-promo-bleed.html", "target": null},
+    {"id": "n07-nav-extra", "kind": "clean", "type": "list-item", "detector": "nav-wrap", "threshold": "one more nav link that still fits on one row", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n07-nav-extra.html", "target": null},
+    {"id": "n08-header-sticky", "kind": "clean", "type": "spacing", "detector": "covered-by-fixed", "threshold": "header made sticky; at scroll 0 it covers nothing", "framework": "static", "server": "fixtures", "path": "/p0_5/static/n08-header-sticky.html", "target": null}
+  ]
+}

@@ -354,14 +354,68 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 - **Full-page (below-the-fold) screenshots:** both engines capture only the viewport. Localization therefore cannot see a bug outside the first screen. This is visible in the localization misses.
 - **Parallel checks and memory:** these are measured in P0 and not repeated here.
 - **Cold start:** every check is warm, which matches the agent-loop use.
-- **The clean pairs are not a controlled near-miss set.** Three of the ten are paint-only (c01 button color, c06 card shadow, c08 theme color) and cannot trip a geometry check. The others move geometry (c02 and c09 copy length, c03 card spacing, c04 list item, c05 nav weight, c07 added row, c10 grid gap), but none was built to sit just under a detector threshold. So 0/20 false positives says little about false positives on changes close to a bug.
+- **The clean pairs are not a controlled near-miss set.** Three of the ten are paint-only (c01 button color, c06 card shadow, c08 theme color) and cannot trip a geometry check. The others move geometry (c02 and c09 copy length, c03 card spacing, c04 list item, c05 nav weight, c07 added row, c10 grid gap), but none was built to sit just under a detector threshold. A separate near-miss set was measured afterwards; see "Near-miss clean set" below.
 - **The bugs are deliberately clear.** Each `after` breaks layout well past the detector thresholds (2 px misalignment, 5% aspect ratio). That likely helps recall on both engines; 40/40 is not an estimate of recall on subtle regressions.
+
+## Near-miss clean set (added after P0.5)
+
+Eight more clean pairs, each a harmless change built to sit just under one detector threshold (`poc/fixtures/p0_5/near_miss.json`; `threshold` names it). They are kept out of `pairs.json`, so every number above is unchanged. Same render contract, detector and false-positive rule as the clean pairs: a case is a false positive if any run has a new (type, selector) key. 8 pairs x 2 viewports x 5 runs, 160 renders per engine, all `ok` (`python -m p0_5.near_miss`, about 3.5 min; `poc/results/p0_5/near_miss/`).
+
+| pair | sits under | Servo | Chromium |
+|---|---|---|---|
+| n01-card-nudge | misaligned: card 2 px lower, rule needs > 2 px | 0/2 | 0/2 |
+| n02-hero-crop | aspect-ratio: about 4% off, rule needs > 5% | 0/2 | 0/2 |
+| n03-title-tight | overlap: boxes overlap 1 px, rule needs >= 2 px | **1/2** (@1280, 5 of 5 runs) | 0/2 |
+| n04-desc-fits | clipped-text: `overflow: hidden` on text that fits | 0/2 | 0/2 |
+| n05-note-ribbon | occluded: a tint covers 2 of 5 test points | 0/2 | 0/2 |
+| n06-promo-bleed | horizontal-overflow: banner widened to main's padding edge | 0/2 | 0/2 |
+| n07-nav-extra | nav-wrap: one more link that still fits | 0/2 | 0/2 |
+| n08-header-sticky | covered-by-fixed: sticky header that covers nothing at scroll 0 | 0/2 | 0/2 |
+| **total** | | **1/16** | **0/16** |
+
+**The one false positive is an engine difference of 1 px, not a flaky render.** The overlap check extends a box to its `scrollHeight` when that exceeds `clientHeight` by more than 1 px (`inkRect`). For the 26 px-high title at 1280x800, Servo reports `scrollHeight` 28 and Chromium 27 (at 390x844 both report 27). So on Servo the title's ink box reaches 2 px lower, the designed 1 px overlap becomes 3 px, and `overlap #inv-title` fires in every run. The box rects match to 0.02 px. The detector is not changed here: changing the rule would change the published P0.5 rule set, and that is the owner's call (open question 4).
 
 ## Open questions for the owner
 
-1. **Which determinism counts** (decided after P0.5: deterministic within tolerance, max 7/255 channel drift, findings identical): exact pixels (Servo 159/168 and Chromium 167/168 with `full`, so the 100% threshold is not met) or within the P0 diff tolerance (168/168 on both, met)? Detector output is identical in every case either way.
-2. **The 200 ms teardown** (measured in P0.6, [p0_6-teardown.md](p0_6-teardown.md)): should `servo-render`'s fixed teardown be removed or overlapped, and the timing re-measured, before the speed comparison is used in the decision? This run does not show it can be removed safely.
-3. **Recall definition:** recall uses the lenient match rule (40/40 on both). Strict `#target` matching gives 28/40 on both, because in 8 cases the finding landed on a descendant of the target and in 4 overlap cases the target is on the related side. Is the lenient rule acceptable, or should targets be redefined to leaf elements?
-4. **Near-miss clean set:** is a clean set built just under the detector thresholds needed before the false-positive number is relied on?
-5. **Localization below the fold:** should full-page screenshots be added so the diff can see b01@1280 and b18@390-style bugs?
-6. **Timing setup:** should a run with matched settle mechanics (or Chromium with software rendering) be done to separate engine speed from harness differences?
+Status after P0.6–P0.8 and the near-miss run. **Resolved** = closed by data or an earlier owner decision; **owner decision** = options and a recommendation, not decided here; **deferred** = not done, with the reason.
+
+1. **Which determinism counts: resolved, within tolerance.**
+   - The owner decided this after P0.5: deterministic means within the P0 diff tolerance (max 7/255 channel drift) with identical findings. P0.5 meets it, 168/168 on both engines.
+   - Exact pixels are not a criterion. Servo was 159/168 and Chromium 167/168, and exact counts move by a few between runs of the same binary. `fixed200_end` was pixel-identical in 113 of 120 in the P0.6 reference and in 112 of 120 in PR #8's sequential re-run of the same binary configuration, while within-tolerance was 120/120 and the findings matched ([p0_8-x8-drift.md](p0_8-x8-drift.md), "Regression checks").
+2. **The 200 ms teardown: resolved by P0.6.**
+   - The owner chose `signal` teardown as the default, with a restart every 100 jobs ([p0_6-teardown.md](p0_6-teardown.md), "Decisions").
+   - With that default, findings are identical to P0.5 (40 / 36 / 28, false positives 0/20, localization 38/40), and determinism is 120/120.
+   - Job end is 906.6 ms median against 1090.8 ms for Chromium in the same run. P0.5 measured Servo at 1351 ms with the 200 ms teardown.
+   - PR #8 re-ran it with the `load_failed` fix: 600/600 `ok`, findings unchanged. The speed comparison should use the P0.6 numbers, not the P0.5 timing above.
+3. **Recall definition: owner decision.** The rule changes the score but not the engine comparison: Servo and Chromium tie under all three rules.
+
+   | option | recall (both engines) | what it counts |
+   |---|---|---|
+   | A. lenient (current headline) | 40/40 | finding on the target, a descendant, or the related element of an overlap |
+   | B. element or ancestor | 36/40 | drops b03 and b04, where the target is the other box of an overlap |
+   | C. strict `#target` | 28/40 | also drops b10, b15, b16 and b20, where the finding lands on a child of the target (the outermost overflowing or covered element) |
+   | D. redefine targets as leaf elements | not measured | needs new targets in `pairs.json` and a re-run (about 41 min) |
+
+   **Recommendation: A as the headline, with B and C always shown beside it** (as the match-level table already does).
+   - An overlap has two sides by construction, so B penalises the detector for picking the other one.
+   - C penalises the detector for reporting the element a person would look at.
+   - D would move the targets to wherever this detector reports, which fits the rule to the tool.
+4. **Near-miss clean set: measured, see "Near-miss clean set" above.** Chromium had 0/16 false positives and Servo 1/16. The Servo one is a 1 px `scrollHeight` difference in the overlap check (n03@1280). On changes just under a threshold, the false-positive number holds on Chromium. On Servo it depends on a 1 px engine difference in text ink height.
+
+   **Owner decision: should the overlap check stop extending boxes by sub-2 px text ink?** For example, extend only when `scrollHeight` exceeds `clientHeight` by more than 2 px.
+   - It would remove this false positive.
+   - It would change the detector rule behind the published numbers, so P0.5 would need a re-run (about 41 min) to show that recall stays at 40/40.
+   - **Recommendation:** make the change and re-run, because a 1 px engine difference should not decide a finding. It is not done here.
+5. **Localization below the fold: deferred.** Full-page screenshots would recover only one of the two misses:
+   - **b18@390 is below the fold.** The hit finding is at y = 925 in an 844 px viewport, and the in-viewport diff is at most 1/255 on Servo and 0 on Chromium.
+   - **b01@1280 is not below the fold.** The widened banner changes 12,578 pixels inside the viewport (x 1159–1279) on both engines. But its tint differs from the page background by at most 14/255, under the 25/255 diff tolerance.
+
+   Reasons for deferring:
+   - Full-page capture changes the capture contract on both engines. Servo's screenshot is viewport-only, so `servo-render` would need a resize-to-document step; Chromium's `full_page` works differently.
+   - The detector's viewport-based checks (off-screen, hit tests) would change meaning.
+
+   **Suggested cheaper path:** use the hit finding's own rect for localization when the diff is empty. Every hit has one.
+6. **Timing setup: deferred.** The speed comparison that matters is now P0.6's default (906.6 ms vs 1090.8 ms, same run), not P0.5's.
+   - Run-to-run noise on this machine is as large as the gap. PR #8's sequential re-run of the same `default` configuration gave 1014.7 ms against 906.6 ms, a 12% move. The Chromium–Servo gap is 20% in the default-config run and 12% in the P0.6 main study.
+   - Separating engine speed from harness differences therefore needs interleaved, paired repetitions of three setups (current, matched settle, Chromium with software rendering) on a quiet machine, about 2–3 hours in total.
+   - That is worth doing only if speed becomes the deciding factor. Detection quality does not depend on it.
