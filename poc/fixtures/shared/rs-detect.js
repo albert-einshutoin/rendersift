@@ -19,6 +19,7 @@
   var TOL = 1;          // px slack for rounding
   var ALIGN_TOL = 2;    // px slack for alignment checks
   var MIN_OVERLAP = 2;  // px in each dimension before two boxes "overlap"
+  var INK_TOL = 2;      // px of text ink past a box that inkRect ignores (engines differ by ~1 px)
   var ASPECT_TOL = 0.05;
   var SKIP = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, NOSCRIPT: 1, BR: 1, WBR: 1, LINK: 1, META: 1, TITLE: 1, HEAD: 1, SOURCE: 1, TRACK: 1 };
   var REPLACED = { IMG: 1, SVG: 1, VIDEO: 1, CANVAS: 1, IFRAME: 1, INPUT: 1, BUTTON: 1, SELECT: 1, TEXTAREA: 1, PICTURE: 0 };
@@ -127,8 +128,8 @@
     if (it.cs.overflowX !== 'visible' && it.cs.overflowY !== 'visible') return r;
     var sw = el.scrollWidth, sh = el.scrollHeight;
     var right = r.right, bottom = r.bottom;
-    if (it.cs.overflowX === 'visible' && sw > el.clientWidth + TOL && el.clientWidth > 0) right = r.left + sw;
-    if (it.cs.overflowY === 'visible' && sh > el.clientHeight + TOL && el.clientHeight > 0) bottom = r.top + sh;
+    if (it.cs.overflowX === 'visible' && sw > el.clientWidth + INK_TOL && el.clientWidth > 0) right = r.left + sw;
+    if (it.cs.overflowY === 'visible' && sh > el.clientHeight + INK_TOL && el.clientHeight > 0) bottom = r.top + sh;
     return { left: r.left, top: r.top, right: right, bottom: bottom, width: right - r.left, height: bottom - r.top };
   }
 

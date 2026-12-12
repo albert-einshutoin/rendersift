@@ -3,7 +3,7 @@ servo,n01-card-nudge@1280x800,n01-card-nudge,misaligned,5,5,0,False,
 servo,n01-card-nudge@390x844,n01-card-nudge,misaligned,5,5,0,False,
 servo,n02-hero-crop@1280x800,n02-hero-crop,aspect-ratio,5,5,0,False,
 servo,n02-hero-crop@390x844,n02-hero-crop,aspect-ratio,5,5,0,False,
-servo,n03-title-tight@1280x800,n03-title-tight,overlap,5,5,5,True,overlap #inv-title
+servo,n03-title-tight@1280x800,n03-title-tight,overlap,5,5,0,False,
 servo,n03-title-tight@390x844,n03-title-tight,overlap,5,5,0,False,
 servo,n04-desc-fits@1280x800,n04-desc-fits,clipped-text,5,5,0,False,
 servo,n04-desc-fits@390x844,n04-desc-fits,clipped-text,5,5,0,False,
