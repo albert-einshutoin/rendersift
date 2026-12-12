@@ -1,0 +1,26 @@
+{
+  "environment": {
+    "date": "2026-12-12T13:35:50+00:00",
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram_bytes": 34359738368,
+    "os": "macOS 27.0 (26A428)",
+    "kernel": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.14.5",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "node": "v24.22.1",
+    "servo_crate": "0.8.0",
+    "servo_bin": "<outside repo>/servo-render-fix",
+    "playwright": "1.65.3",
+    "chromium": "159.0.8154.6",
+    "chromium_launch": {
+      "channel": "chromium",
+      "headless": true
+    }
+  },
+  "work_dir": "$RENDERSIFT_WORK_DIR/runs/p0_5-near-miss-20261212-223229",
+  "runs": 5,
+  "pairs": 8,
+  "renders_per_engine": 160,
+  "bench_wall_s": 201.2
+}
