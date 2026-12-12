@@ -58,7 +58,7 @@ uv run python -m p0_8.burst                                        # Servo-free 
 | x4 | 0/0, 0/0, 0/0, 0/0, 0/0 | 0/0, 0/0, 0/0, 0/0, 0/0 | 2, 2, 2, 2, 3 |
 | x8 | **11/0, 12/0, 12/0**, 0/0, 0/0 | 0/0, 0/0, 0/0, 0/0, 0/0 | 10, 14, 13, 13, 13 |
 
-- **before, x8:** the drifted renders per rep were 2, 2, 2, 0, 0. Three renders never saw the marker and waited the full 15 s; one rep missed it only on c05, which has no finding key, so that rep shows no drift.
+- **before, x8:** the drifted renders per rep were 2, 2, 2, 0, 0. In each of those 3 reps one render never saw the marker and waited the full 15 s (b17, b13, c05); those are the slow reps in the timing table. The missing keys all come from b02.
 - **after:** 0 renders were not ok and 0 missed the marker. No retry needed more than 2 extra tries.
 - **x4:** also loses loads (2–3 renders per rep). It drifted in none of these 5 reps, nor in P0.6's x4 runs.
 
