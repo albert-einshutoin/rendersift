@@ -58,10 +58,44 @@ pub fn probe(tag: &str) -> String {
     )
 }
 
-/// Evaluated after a capture: whether the document [`probe`] marked with `tag` is still the
-/// top-level document. A navigation that committed in between replaced it.
+/// Evaluated after a capture: whether the document [`probe`] marked with `tag` still carries the
+/// mark. Page script can delete the mark, so only its presence is an answer; see [`identity`].
 pub fn still_shown(tag: &str) -> String {
     format!("document[{tag:?}] === true")
+}
+
+/// Whether a capture shows the document checked before it.
+#[derive(Debug, PartialEq)]
+pub enum Identity {
+    /// The checked document: it still carries the mark.
+    Same,
+    /// The mark is gone and Servo changed the load status since the check, as every new
+    /// top-level document does: the capture may show a new document.
+    Changed,
+    /// The mark could not be read but the load status did not change, so no new document was
+    /// shown; the text says why. Treated as the same document: page script can delete the mark,
+    /// and only Servo changes the load status.
+    Unconfirmed(String),
+}
+
+/// Decides [`Identity`] from [`still_shown`]'s answer (`None` when the eval gave none) and the
+/// embedder's count of load status changes, read at the check and again after the capture.
+/// The mark is random per job, so a new document cannot carry it: a present mark is `Same` even
+/// when the page changed its own load status (`window.stop()`, a new `<body>`). A missing mark
+/// is `Changed` only when the load status moved, so a page that deletes the mark gets a warning,
+/// not a retake.
+pub fn identity(changes_at_check: u64, changes_now: u64, mark: Option<bool>) -> Identity {
+    match mark {
+        Some(true) => Identity::Same,
+        _ if changes_now != changes_at_check => Identity::Changed,
+        Some(false) => Identity::Unconfirmed(
+            "the settled capture's document lost the check's mark, but the load status did not change"
+                .into(),
+        ),
+        None => Identity::Unconfirmed(
+            "could not confirm the settled capture shows the checked document".into(),
+        ),
+    }
 }
 
 /// What the top-level document is at the end of the capture.
@@ -270,5 +304,34 @@ mod tests {
     fn probe_and_tag_check_quote_the_tag() {
         assert!(probe("__rs1").ends_with(r#"})("__rs1")"#));
         assert_eq!(still_shown("__rs1"), r#"document["__rs1"] === true"#);
+    }
+
+    #[test]
+    fn mark_removed_by_the_page_without_a_new_document_is_unconfirmed() {
+        // The #15 verifier's page: its `Document.prototype.domain` getter deletes the mark.
+        assert!(matches!(
+            identity(3, 3, Some(false)),
+            Identity::Unconfirmed(_)
+        ));
+    }
+
+    #[test]
+    fn unreadable_mark_without_a_new_document_is_unconfirmed() {
+        assert!(matches!(identity(3, 3, None), Identity::Unconfirmed(_)));
+    }
+
+    #[test]
+    fn new_document_after_the_check_is_a_change() {
+        // A navigation that committed during the capture: the new document has no mark.
+        assert_eq!(identity(3, 5, Some(false)), Identity::Changed);
+        // ... or one whose script makes the mark check fail.
+        assert_eq!(identity(3, 5, None), Identity::Changed);
+    }
+
+    #[test]
+    fn marked_document_is_the_same_even_if_its_load_status_moved() {
+        assert_eq!(identity(3, 3, Some(true)), Identity::Same);
+        // The checked page finished loading, or stopped it, during the capture.
+        assert_eq!(identity(3, 4, Some(true)), Identity::Same);
     }
 }

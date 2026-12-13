@@ -58,6 +58,8 @@ mod load_origin;
 mod net_errors;
 mod top_document;
 
+use top_document::Identity;
+
 const READY_POLL: Duration = Duration::from_millis(50);
 const MAX_WAKE_WAIT: Duration = Duration::from_millis(5);
 const FIXED_TEARDOWN: Duration = Duration::from_millis(200);
@@ -206,6 +208,12 @@ impl EventLoopWaker for Waker {
 #[derive(Default)]
 struct Delegate {
     load_complete: Cell<bool>,
+    /// How many times Servo changed this WebView's load status. A new top-level document always
+    /// moves it (Servo's error page sends no `Started`, only `HeadParsed` and `Complete`); page
+    /// script can move it only by changing its own load (`window.stop()`, a new `<body>`).
+    /// Servo reports a status only when it differs from the last one (`WebView::set_load_status`).
+    /// Only differences are read, so `reset` leaves it alone.
+    load_status_changes: Cell<u64>,
     crashed: RefCell<Option<String>>,
     console_errors: RefCell<Vec<String>>,
 }
@@ -224,6 +232,8 @@ impl WebViewDelegate for Delegate {
         webview.paint();
     }
     fn notify_load_status_changed(&self, _webview: WebView, status: LoadStatus) {
+        self.load_status_changes
+            .set(self.load_status_changes.get() + 1);
         if matches!(status, LoadStatus::Complete) {
             self.load_complete.set(true);
         }
@@ -453,7 +463,7 @@ impl Engine {
         )
     }
 
-    /// Whether the document `top_document` marked with `tag` is still the top-level document.
+    /// Whether the top-level document carries the mark `top_document` set with `tag`.
     /// `None` when that cannot be told (the eval failed or timed out).
     fn still_shown(
         &self,
@@ -578,12 +588,14 @@ impl Engine {
     /// Takes the job's captures and returns what the top-level document of the last one is.
     ///
     /// The document check runs before any caller script (`stabilize_js`, `probe_js`) touches the
-    /// document. With a settled capture it marks the document first and confirms after the
-    /// screenshot that the same document is still shown; if a navigation committed in between,
-    /// it checks the new document and retakes the screenshot (at most `MAX_CAPTURES` in all), so
-    /// the status describes the document in the saved PNG. A native-only capture is checked
-    /// right after its screenshot, unconfirmed: retaking it would change the cold-render timing
-    /// the native capture measures.
+    /// document. With a settled capture it marks the document first and, after the screenshot,
+    /// asks whether the mark is still there and whether Servo changed the load status since
+    /// (`top_document::identity`). If the mark is gone and the load status moved, a new document
+    /// may be shown: it checks that document and retakes the screenshot (at most `MAX_CAPTURES`
+    /// in all), so the status describes the document in the saved PNG. A missing mark with no
+    /// load status change only adds a warning: page script can delete the mark. A native-only
+    /// capture is checked right after its screenshot, unconfirmed: retaking it would change the
+    /// cold-render timing the native capture measures.
     fn capture(
         &self,
         job: &Job,
@@ -633,6 +645,7 @@ impl Engine {
             let _ = self.spin_until(delegate, next, || None::<()>);
         }
         result.t_marker_ms = Some(ms(start.elapsed()));
+        let mut changes = delegate.load_status_changes.get();
         let mut shown = self.top_document(job, webview, delegate, &tag)?;
         if let Some(script) = &job.stabilize_js {
             result.stabilize_error = match self.eval(webview, delegate, deadline, script) {
@@ -653,15 +666,18 @@ impl Engine {
                 "settled screenshot",
             )?
             .map_err(|e| ("error", format!("settled screenshot failed: {e}")))?;
-            match self.still_shown(job, webview, delegate, &tag)? {
-                Some(true) => break image,
-                None => {
-                    result.document_check_warnings.push(
-                        "could not confirm the settled capture shows the checked document".into(),
-                    );
+            // Current here: a document that replaced the checked one sent its load status before
+            // it ran this eval, straight into the embedder channel (single-process Servo calls the
+            // script-to-embedder callback in place), and `spin_event_loop` handles every pending
+            // embedder message in the spin that delivers the eval's reply.
+            let mark = self.still_shown(job, webview, delegate, &tag)?;
+            match top_document::identity(changes, delegate.load_status_changes.get(), mark) {
+                Identity::Same => break image,
+                Identity::Unconfirmed(why) => {
+                    result.document_check_warnings.push(why);
                     break image;
                 }
-                Some(false) if captures >= MAX_CAPTURES => {
+                Identity::Changed if captures >= MAX_CAPTURES => {
                     return Err((
                         "error",
                         format!(
@@ -670,7 +686,10 @@ impl Engine {
                     ));
                 }
                 // A navigation committed during the capture: check the new document, retake.
-                Some(false) => shown = self.top_document(job, webview, delegate, &tag)?,
+                Identity::Changed => {
+                    changes = delegate.load_status_changes.get();
+                    shown = self.top_document(job, webview, delegate, &tag)?;
+                }
             }
         };
         image
@@ -704,12 +723,13 @@ impl Engine {
 }
 
 /// A name, new per job, that `top_document` marks the checked document with.
+/// Random, so a document that replaced the checked one cannot carry the mark by guessing it.
 fn new_tag() -> String {
+    use std::hash::{BuildHasher, Hasher};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    format!(
-        "__renderSiftChecked{}",
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    )
+    let mut random = std::collections::hash_map::RandomState::new().build_hasher();
+    random.write_u64(NEXT.fetch_add(1, Ordering::Relaxed));
+    format!("__renderSiftChecked{:016x}", random.finish())
 }
 
 /// Start-up SIGSEGV mitigation (docs/servo-start-crash.md). In every crash report, Servo's
