@@ -159,7 +159,7 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 | Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below) | >= 100% | 96.7% | **no** |
 <!-- /p0_5:thresholds -->
 
-**Determinism criterion (owner decision after P0.5):** deterministic within tolerance (max 7/255 channel drift, findings identical). On the same `full` renders this is 168/168 on both engines, so the 100% threshold is met. The largest drift between runs is 7/255 on Chromium (`v01-board@1280`) and 1/255 on Servo, re-read from P0.5's PNGs by P0.6 ([p0_6-teardown.md](p0_6-teardown.md)). The exact-pixel row above is kept as measured.
+**Determinism criterion (owner decision after P0.5):** deterministic within tolerance (max 7/255 channel drift, findings identical). In the first P0.5 run this is 168/168 on both engines, so the 100% threshold is met there: the largest drift between runs is 7/255 on Chromium (`v01-board@1280`) and 1/255 on Servo, re-read from that run's PNGs by P0.6 (`p0_5_drift` in `poc/results/p0_6/summary.json`; [p0_6-teardown.md](p0_6-teardown.md)). The ink-tolerance re-run, which the tables below come from, is 168/168 only within the 25/255 diff tolerance; its drift was not re-measured against 7/255, including the new Chromium unstable case `b08-button-clipped@1280x800/after` (pairs `full` 120/120 → 119/120 pixel-identical). The exact-pixel row above is kept as measured.
 
 ### Headline
 
@@ -242,13 +242,13 @@ P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a st
   - On Chromium the switch causes no visible change.
   - Elements that contain an iframe, video, canvas, object or embed are skipped, because re-inserting would reload or clear them. No such element has an animation in the fixtures. On real pages this is a gap.
 - **Remaining non-identical images are all below the P0 diff tolerance.** No channel moves by more than 25, and the detector output is the same in every run.
-  - **Chromium `v01-board@1280`:** the cause is not isolated. No stabilizer switch removes it; `full` still gives 3 images and `css` gives 2. Without the stabilizer the changing pixels form a 3-px-wide column (bbox `474,300,3,117`).
+  - **Chromium `v01-board@1280`:** the cause is not isolated. No stabilizer switch removes it; `full` still gives 2 images and `css` gives 3. Without the stabilizer the changing pixels form a 3-px-wide column (bbox `474,300,3,117`).
   - **Servo P0.5 pairs:** 9 of 120 render cases (case × variant, 5 runs each) are not pixel-identical. 8 of the 9 are at 390x844 (b08, b12, b18, c08). The cause is not isolated. The changing pixels never move a channel by more than 25. Chromium has 1 of 120 in the re-run (`b08-button-clipped@1280x800/after`, below tolerance) and had 0 in the first run.
 - **Result.**
   - With `full` stabilization, both engines are 100% identical within the P0 tolerance on P0 (10 runs) and P0.5 (5 runs). Detector output is 100% identical.
   - Exact-pixel identity is lower: Chromium 47/48 P0 and 119/120 P0.5; Servo 48/48 P0 and 111/120 P0.5.
   - The proposed 100% threshold is therefore **not met** on exact pixels and **met** within tolerance.
-  - The owner chose the tolerance rule: deterministic within tolerance (max 7/255 channel drift, findings identical). The largest drift measured here is 7/255 (Chromium `v01-board@1280`); Servo's is 1/255.
+  - The owner chose the tolerance rule: deterministic within tolerance (max 7/255 channel drift, findings identical). The largest drift measured is 7/255 (Chromium `v01-board@1280`) and 1/255 on Servo, on the first P0.5 run's PNGs. The re-run tables here prove only 25/255 or less; its maximum drift was not measured.
 
 ### Rates before and after stabilization
 
@@ -328,7 +328,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 | Localization | 38/40 | 38/40 |
 | Warm check, median / p90 (incl. teardown) | 1400 / 1812 ms | 1058 / 1378 ms |
 | Warm time to findings, median / p90 | 968 / 1353 ms | 1045 / 1370 ms |
-| Deterministic within tolerance (max 7/255 channel drift, findings identical), `full` | 168/168 | 168/168 |
+| Deterministic within the 25/255 diff tolerance, findings identical, `full` (the 7/255 rule was checked on the first run only, max 1/255 Servo and 7/255 Chromium) | 168/168 | 168/168 |
 
 1. **Adopt the hybrid** (Servo in the agent loop, Chromium before the PR).
    - On these fixtures Servo found every bug Chromium found, with no false positives.
@@ -337,9 +337,10 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
      - Measured to the end of the harness job, Servo is about 32% slower (+342 ms). That gap is the fixed 200 ms per-render teardown in `servo-render`.
      - A production pre-check would have to remove or overlap that teardown to get the faster figure. This run does not show that it can be removed safely; P0.6 ([p0_6-teardown.md](p0_6-teardown.md)) re-measures it.
      - With 600 ms of every check spent on the fixed settle, the warm speed difference is small either way.
-   - **Cost of the two-engine setup:** the `restyle` workaround for Servo, and the single disagreement. On b04@1280, Servo reports an extra `occluded` finding on `#hero > p`. Servo's 5-point sample finds 3 of 5 points covered by `#features > h2`. Chromium does not report the finding, so its count is at most 2 of 5; the detector records counts only above 50%. Text metrics differ: the `h2` box is 28 px tall on Servo and 26 px on Chromium. The point that flips was not isolated. The `overlap` hit itself agrees.
+   - **Cost of the two-engine setup:** the `restyle` workaround for Servo, and the single disagreement. On b04@1280, Servo reports an extra `occluded` finding on `#hero > p`. Servo's 5-point sample finds 3 of 5 points covered by `#features > h2`. Chromium does not report the finding, so its count is at most 2 of 5; the detector records counts only above 50%. The `#features > h2` client box is 26 px tall on both engines (`findings.csv`, `overlap` rows), so its height does not explain the difference. The point that flips was not isolated. The `overlap` hit itself agrees.
 2. **Hybrid limited to some types or page kinds.** No bug type separates the engines: all 10 types are 4/4 on both. The limits that appear here apply to both engines equally:
-   - Diff localization cannot see bugs outside the viewport (b01@1280: overflow to the right; b18@390: the shifted card is below the fold; diff = 0 px on both engines).
+   - Diff localization cannot see bugs outside the viewport (b18@390: the shifted card is below the fold; no over-tolerance diff pixel on either engine).
+   - Diff localization cannot see a change fainter than the 25/255 diff tolerance (b01@1280: the widened banner is inside the viewport, but its tint is at most 14/255 from the background; see open question 5).
    - The `restyle` workaround skips animated media containers.
 
    A limited hybrid would therefore be limited by page kind (static and animation-free pages), not by bug type.
@@ -352,7 +353,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 ## Not measured, and why
 
 - **Real-world pages:** every fixture is self-written so the repo can stay public. The bugs are deliberate and clear-cut. Subtle real-world regressions such as 1-px shifts and font fallback are not covered.
-- **Full-page (below-the-fold) screenshots:** both engines capture only the viewport. Localization therefore cannot see a bug outside the first screen. This is visible in the localization misses.
+- **Full-page (below-the-fold) screenshots:** both engines capture only the viewport. Localization therefore cannot see a bug outside the first screen. This is visible in one of the two localization misses, b18@390; the other, b01@1280, is inside the viewport but below the diff tolerance (open question 5).
 - **Parallel checks and memory:** these are measured in P0 and not repeated here.
 - **Cold start:** every check is warm, which matches the agent-loop use.
 - **The clean pairs are not a controlled near-miss set.** Three of the ten are paint-only (c01 button color, c06 card shadow, c08 theme color) and cannot trip a geometry check. The others move geometry (c02 and c09 copy length, c03 card spacing, c04 list item, c05 nav weight, c07 added row, c10 grid gap), but none was built to sit just under a detector threshold. A separate near-miss set was measured afterwards; see "Near-miss clean set" below.
@@ -383,7 +384,7 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
 - **How the value was chosen:** before the full re-run, using only the near-miss set. 2 px is the smallest whole-pixel step that clears n03 on Servo, whose overhang is exactly 2 px; Chromium's is 1 px. The P0.5 bug cases were not used to pick it.
 - **Near-miss set** (`python -m p0_5.near_miss --runs 5`): Servo 1/16 → **0/16**, Chromium 0/16 → **0/16**. Only n03@1280 on Servo changed.
 - **Margin:** n03's Servo overhang is 2 px and the rule now needs more than 2 px, so the margin is 0 px. A 1 px larger overhang on that title would bring the false positive back.
-- **Full P0.5 re-run** (`python -m p0_5.run`; bench 2509.1 s per `run_meta.json`, 2513 s wall time for the whole command including analysis): no detection change on either engine. All tables above are from this re-run.
+- **Full P0.5 re-run** (`python -m p0_5.run`; bench 2509.1 s per `run_meta.json`, 2513 s wall time for the whole command including analysis): no detection change on either engine. All tables above are from this re-run. Its PNGs are not in the repo, and `p0_5.analyze` checks determinism only against the 25/255 diff tolerance, so the re-run's maximum drift against the 7/255 rule was not measured. One new Chromium case is not pixel-identical: `b08-button-clipped@1280x800/after` (2 variants, below 25/255), so Chromium pairs `full` went from 120/120 to 119/120 exact pixels.
 
   | | Servo before → after | Chromium before → after |
   |---|---|---|
@@ -392,7 +393,7 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
   | C. strict `#target` | 28/40 → 28/40 | 28/40 → 28/40 |
   | false positives (clean pairs) | 0/20 → 0/20 | 0/20 → 0/20 |
   | localization | 38/40 → 38/40 | 38/40 → 38/40 |
-  | deterministic within tolerance, `full` | 168/168 → 168/168 | 168/168 → 168/168 |
+  | deterministic within the 25/255 diff tolerance, `full` | 168/168 → 168/168 | 168/168 → 168/168 |
 
   - No case row changed in `cases.csv` apart from timing. Agreement is unchanged (86 / 1 / 0).
   - The only changed findings are the 10 Servo `overlap` rows of b04 (5 runs x 2 viewports). The related `#features > h2` box is now its 26 px client box, not the 28 px ink box, so `area_px` is smaller (16,128 → 14,976 px at 1280). The finding is still a hit.
@@ -403,7 +404,7 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
 Status after P0.6–P0.8, the near-miss run and the ink-tolerance re-run. **Resolved** = closed by data; **decided** = the owner chose; **deferred** = not done, with the reason.
 
 1. **Which determinism counts: decided, within tolerance.**
-   - The owner decided this after P0.5: deterministic means within the P0 diff tolerance (max 7/255 channel drift) with identical findings. P0.5 meets it, 168/168 on both engines.
+   - The owner decided this after P0.5: deterministic means max 7/255 channel drift between runs with identical findings. The first P0.5 run meets it, 168/168 on both engines (max 7/255 Chromium, 1/255 Servo, measured by P0.6). The ink-tolerance re-run is 168/168 within the 25/255 diff tolerance; its maximum drift was not measured.
    - Exact pixels are not a criterion. Servo was 159/168 and Chromium 167/168 in the first P0.5 run (159 and 166 in the ink-tolerance re-run), and exact counts move by a few between runs of the same binary. `fixed200_end` was pixel-identical in 113 of 120 in the P0.6 reference and in 112 of 120 in PR #8's sequential re-run of the same binary configuration, while within-tolerance was 120/120 and the findings matched ([p0_8-x8-drift.md](p0_8-x8-drift.md), "Regression checks").
 2. **The 200 ms teardown: decided after P0.6.**
    - The owner chose `signal` teardown as the default, with a restart every 100 jobs ([p0_6-teardown.md](p0_6-teardown.md), "Decisions").
