@@ -105,6 +105,14 @@ Decided after this PR: a network-level load failure on another origin than the p
 | third-party only | `ok` (if nothing else failed) | failed URLs, deduplicated | one re-render; the last try is used whole |
 | any same-origin (or unknown URL) | `load_failed`, as before | the third-party part, if any | re-rendered up to 3 times, as before |
 
+### Sample: a third-party DNS failure
+
+A real result, not edited, for a page served from a local server that loads a stylesheet and an image from `https://third-party.invalid/`. That origin is synthetic: `.invalid` never resolves, so both loads fail with a DNS error. The binary was built from bd5c674 (PR #10 before squash). Its `poc/servo-render` code differs from 9f59ed6 only in one doc comment in `net_errors.rs`. The line was printed by a small script that called `render_until_loaded`, so it is the servo-render result line plus the four harness fields (`load_retries`, `third_party_retries`, `net_errors_retried`, `net_error_retried_sample`). The script dropped `probe_result`, which is unused for this job. The first try also had the warnings, so the harness re-rendered once (`third_party_retries` 1), and this is the second try.
+
+```json
+{"id": "/third_party.html", "status": "ok", "error": null, "t_native_ms": null, "t_settled_ms": null, "t_load_ms": 31.919749999999997, "t_marker_ms": null, "t_probe_ms": null, "stabilize_error": null, "marker_at_native": null, "marker_seen": false, "load_complete": true, "console_errors": [], "page_errors": [], "teardown_ms": 201.291125, "teardown_signal": null, "docs_at_start": null, "t_job_ms": 242.824042, "net_error_count": 2, "net_errors": ["network error: hyper_util::client::legacy::Error(Connect, ProxyError(HttpError(ConnectError(\"dns error\", Custom { kind: Uncategorized, error: \"failed to lookup address information: nodename nor servname provided, or not known\" }))))", "network error: hyper_util::client::legacy::Error(Connect, ProxyError(HttpError(ConnectError(\"dns error\", Custom { kind: Uncategorized, error: \"failed to lookup address information: nodename nor servname provided, or not known\" }))))"], "third_party_load_warnings": ["https://third-party.invalid/x.css", "https://third-party.invalid/a.png"], "load_retries": 0, "third_party_retries": 1, "net_errors_retried": 2, "net_error_retried_sample": "network error: hyper_util::client::legacy::Error(Connect, ProxyError(HttpError(ConnectError(\"dns error\", Custom { kind: Uncategorized, error: \"failed to lookup address information: nodename nor servname provided, or not known\" }))))"}
+```
+
 ### Compatibility
 
 This changes existing fields, not only adds new ones. For the same input, compared with the behavior merged in #8 ("old"). servo-render fields are per render; harness fields are on the result `render_until_loaded` returns, which is the last try, whole.
