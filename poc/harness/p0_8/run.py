@@ -66,6 +66,10 @@ def compare(keys: frozenset, seq: set) -> tuple[set, set]:
     return frozenset.intersection(*seq) - keys, keys - frozenset.union(*seq)
 
 
+class LevelFailed(RuntimeError):
+    """A worker stopped before the queue was empty (e.g. a replacement servo-render failed to start)."""
+
+
 class Level:
     """One (rep, parallel) pass: N engines, one queue, one row per render."""
 
@@ -73,6 +77,10 @@ class Level:
         self.bench, self.tag, self.rep, self.n, self.ref, self.rows = bench, tag, rep, n, ref, rows
         self.load_retry = load_retry
         self.lock = threading.Lock()
+        # A worker's exception does not leave its thread (Thread.join() does not re-raise it), so the first one is
+        # kept here, the other workers stop pulling, and run() raises it: a level never ends short and "complete".
+        self.failure: BaseException | None = None
+        self.abort = threading.Event()
         self.stats = {"renders": 0, "not_ok": 0, "load_failed": 0, "load_retries": 0, "marker_missed": 0,
                       "renders_differ": 0, "missing_keys": 0, "added_keys": 0, "third_party_warned": 0}
 
@@ -92,29 +100,43 @@ class Level:
             for t in threads:
                 t.join()
             wall = time.perf_counter() - t0
+        if self.failure is not None:
+            e = self.failure
+            raise LevelFailed(f"rep {self.rep} x{self.n}: aborted after {self.stats['renders']}/{len(items)} renders "
+                              f"recorded: {type(e).__name__}: {e}") from e
         after = listen_overflows()
         return {**self.stats, "tag": self.tag, "rep": self.rep, "parallel": self.n, "wall_s": f"{wall:.2f}",
-                "pages_per_min": f"{len(items) / wall * 60:.1f}", "peak_rss_bytes": s.peak,
+                "pages_per_min": f"{self.stats['renders'] / wall * 60:.1f}", "peak_rss_bytes": s.peak,
                 "listen_overflow": "" if before is None or after is None else after - before}
 
-    def _worker(self, eng: ServoEngine, todo: queue.Queue) -> None:
-        while True:
-            try:
-                item = todo.get_nowait()
-            except queue.Empty:
-                break
-            job = self.bench._tput_job("servo", item, self.n)
-            t0 = time.perf_counter()
-            try:
-                res = (render_until_loaded(eng, servo_job(job)) if self.load_retry
-                       else eng.render(servo_job(job)))
-            except ServoProcessError as e:
-                res = {"status": "crash", "error": clean_error(e)}
-                eng.kill()
-                eng = ServoEngine(servo_args(REF_LABEL))
-            res["t_total_ms"] = (time.perf_counter() - t0) * 1000
-            self._record(item, job, res)
-        eng.close()
+    def _worker(self, eng: ServoEngine | None, todo: queue.Queue) -> None:
+        # BaseException: DiskSpaceError (from ServoEngine's disk check) is a SystemExit.
+        try:
+            while not self.abort.is_set():
+                try:
+                    item = todo.get_nowait()
+                except queue.Empty:
+                    break
+                if eng is None:  # replaced only when there is a next job, never after the last one
+                    eng = ServoEngine(servo_args(REF_LABEL))
+                job = self.bench._tput_job("servo", item, self.n)
+                t0 = time.perf_counter()
+                try:
+                    res = (render_until_loaded(eng, servo_job(job)) if self.load_retry
+                           else eng.render(servo_job(job)))
+                except ServoProcessError as e:
+                    res = {"status": "crash", "error": clean_error(e)}
+                    eng.kill()
+                    eng = None
+                res["t_total_ms"] = (time.perf_counter() - t0) * 1000
+                self._record(item, job, res)
+        except BaseException as e:
+            with self.lock:
+                self.failure = self.failure or e
+            self.abort.set()
+        finally:
+            if eng is not None:
+                eng.close()
 
     def _record(self, item, job, res) -> None:
         case = item[2]
@@ -191,7 +213,10 @@ def main() -> None:
             for n in levels:
                 check_disk(work)
                 bench.rep = rep
-                r = Level(bench, args.tag, rep, n, ref, rows, not args.no_load_retry).run(items)
+                try:
+                    r = Level(bench, args.tag, rep, n, ref, rows, not args.no_load_retry).run(items)
+                except LevelFailed as e:
+                    raise SystemExit(f"p0_8: {e}; levels.csv has no row for this level, run_meta.json not written") from e
                 lv.add(r)
                 log(f"rep {rep} x{n}: {r['wall_s']}s, {r['pages_per_min']}/min, not ok {r['not_ok']}, "
                     f"load failed {r['load_failed']} (retries {r['load_retries']}), third-party warned {r['third_party_warned']}, "
