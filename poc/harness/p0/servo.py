@@ -162,8 +162,8 @@ class ServoEngine:
                     stream.close()
 
 
-# P0.8: servo-render reports `load_failed` when a subresource load failed at the network level (connection reset,
-# broken pipe): the page may have rendered with a fallback font or without its data, so its findings are not the
+# P0.8: servo-render reports `load_failed` when a subresource load on the page's own origin (or of unknown URL)
+# failed at the network level (connection reset, broken pipe): the page may have rendered with a fallback font or without its data, so its findings are not the
 # page's. Servo itself never retries a failed connect; under 8 parallel processes the fixture server's listen backlog
 # overflows and the kernel resets connections in short bursts. The job is rendered again on the same process after a
 # short, growing pause; the result keeps the status of the last try, so a page that keeps failing stays `load_failed`.
@@ -172,21 +172,39 @@ LOAD_RETRIES = 3
 LOAD_RETRY_DELAY_S = 0.25
 
 
+# servo-render lists failed loads on another origin than the page here; the job stays `ok` (absent = none).
+THIRD_PARTY_WARNINGS = "third_party_load_warnings"
+# A third-party-only failure is retried once (clears a transient reset), then kept as `ok` + warning: the
+# status does not depend on it, and a persistent outage (DNS, dead host) would only waste more tries.
+THIRD_PARTY_RETRIES = 1
+
+
 def render_until_loaded(eng: ServoEngine, job: dict, retries: int = LOAD_RETRIES,
                         delay_s: float = LOAD_RETRY_DELAY_S, sleep=time.sleep) -> dict:
-    """`eng.render(job)`, run again up to `retries` times while it returns `load_failed`. Adds `load_retries`
-    (tries after the first), `net_errors_retried` (network errors seen by the discarded tries) and
-    `net_error_retried_sample` (the first such error). Process deaths
-    (ServoProcessError) propagate to the caller's crash handling unchanged."""
+    """`eng.render(job)`, run again up to `retries` times while it returns `load_failed`, and up to
+    THIRD_PARTY_RETRIES times while it returns `ok` with third-party load warnings. The two budgets are
+    separate (at most 1 + retries + THIRD_PARTY_RETRIES tries), and the whole last try is returned. Adds
+    `load_retries` (load_failed tries after the first), `third_party_retries`, `net_errors_retried` (network
+    errors seen by the discarded tries) and `net_error_retried_sample` (the first such error). Process
+    deaths (ServoProcessError) propagate to the caller's crash handling unchanged."""
     res = eng.render(job)
-    tries, discarded, sample = 0, 0, ""
-    while res.get("status") == LOAD_FAILED and tries < retries:
-        tries += 1
+    tries, third_party_tries, discarded, sample = 0, 0, 0, ""
+    while True:
+        if res.get("status") == LOAD_FAILED and tries < retries:
+            tries += 1
+            step = tries
+        elif res.get("status") == "ok" and res.get(THIRD_PARTY_WARNINGS) \
+                and third_party_tries < THIRD_PARTY_RETRIES:
+            third_party_tries += 1
+            step = third_party_tries
+        else:
+            break
         discarded += int(res.get("net_error_count") or 0)
         sample = sample or next(iter(res.get("net_errors") or []), "")
-        sleep(delay_s * tries)
+        sleep(delay_s * step)
         res = eng.render(job)
     res["load_retries"] = tries
+    res["third_party_retries"] = third_party_tries
     res["net_errors_retried"] = discarded
     res["net_error_retried_sample"] = sample
     return res

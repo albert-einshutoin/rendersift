@@ -23,6 +23,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # P0.8: catch Servo's `net::http_loader` "network error" warnings (version already in Cargo.lock).
 log = "=0.4.35"
+# Third-party load warnings: `task::try_id` ties a failed load to its request (same version and
+# features servo 0.8.0 already uses, so Servo is not rebuilt).
+tokio = { version = "=1.54.1", default-features = false, features = ["rt"] }
 
 [profile.release]
 debug = false

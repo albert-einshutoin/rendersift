@@ -22,7 +22,7 @@ import time
 
 from p0 import portable, run_work_dir, work_dir_note
 from p0.bench import Csv, is_servo, sampler
-from p0.servo import SERVO_BIN, ServoEngine, ServoProcessError, LOAD_FAILED, check_disk, render_until_loaded
+from p0.servo import SERVO_BIN, ServoEngine, ServoProcessError, LOAD_FAILED, THIRD_PARTY_WARNINGS, check_disk, render_until_loaded
 from p0.server import Servers
 from p0_5 import PAIRS_FILE
 from p0_5.analyze import keyset, read_csv
@@ -36,10 +36,11 @@ from . import P0_6_DEFAULT, REF_LABEL, RESULTS, log
 RENDER_FIELDS = ["tag", "rep", "parallel", "case", "status", "error", "load_retries", "net_errors_retried",
                  "net_error_count", "net_error_retried_sample", "marker_seen", "load_complete",
                  "t_load_ms", "t_marker_ms", "t_settled_ms", "t_total_ms", "elements", "n_missing", "n_added",
-                 "missing", "added", "page_errors", "console_errors", "png"]
+                 "missing", "added", "page_errors", "console_errors", "png",
+                 "third_party_retries", "third_party_load_warnings"]
 LEVEL_FIELDS = ["tag", "rep", "parallel", "renders", "not_ok", "load_failed", "load_retries", "marker_missed",
                 "renders_differ", "missing_keys", "added_keys", "wall_s", "pages_per_min", "peak_rss_bytes",
-                "listen_overflow"]
+                "listen_overflow", "third_party_warned"]
 _OVERFLOW = re.compile(r"(\d+) listen queue overflow")
 
 
@@ -73,7 +74,7 @@ class Level:
         self.load_retry = load_retry
         self.lock = threading.Lock()
         self.stats = {"renders": 0, "not_ok": 0, "load_failed": 0, "load_retries": 0, "marker_missed": 0,
-                      "renders_differ": 0, "missing_keys": 0, "added_keys": 0}
+                      "renders_differ": 0, "missing_keys": 0, "added_keys": 0, "third_party_warned": 0}
 
     def run(self, items: list[tuple]) -> dict:
         engines = [ServoEngine(servo_args(REF_LABEL)) for _ in range(self.n)]
@@ -131,7 +132,9 @@ class Level:
                **{k: _f(res.get(k)) for k in ("t_load_ms", "t_marker_ms", "t_settled_ms", "t_total_ms")},
                "page_errors": json.dumps(res.get("page_errors") or [], ensure_ascii=False)[:500],
                "console_errors": json.dumps(res.get("console_errors") or [], ensure_ascii=False)[:500],
-               "png": png.relative_to(self.bench.work).as_posix() if probed else ""}
+               "png": png.relative_to(self.bench.work).as_posix() if probed else "",
+               "third_party_retries": res.get("third_party_retries", ""),
+               "third_party_load_warnings": " | ".join(res.get(THIRD_PARTY_WARNINGS) or [])[:500]}
         missing, added = set(), set()
         if probed:
             png.with_suffix(".json").write_text(res["probe_result"])
@@ -147,6 +150,7 @@ class Level:
             st["not_ok"] += not ok
             st["load_failed"] += res.get("status") == LOAD_FAILED
             st["load_retries"] += res.get("load_retries") or 0
+            st["third_party_warned"] += bool(res.get(THIRD_PARTY_WARNINGS))
             st["marker_missed"] += not res.get("marker_seen")
             st["renders_differ"] += bool(missing or added)
             st["missing_keys"] += len(missing)
@@ -190,7 +194,7 @@ def main() -> None:
                 r = Level(bench, args.tag, rep, n, ref, rows, not args.no_load_retry).run(items)
                 lv.add(r)
                 log(f"rep {rep} x{n}: {r['wall_s']}s, {r['pages_per_min']}/min, not ok {r['not_ok']}, "
-                    f"load failed {r['load_failed']} (retries {r['load_retries']}), "
+                    f"load failed {r['load_failed']} (retries {r['load_retries']}), third-party warned {r['third_party_warned']}, "
                     f"marker missed {r['marker_missed']}, differ {r['renders_differ']} "
                     f"(missing {r['missing_keys']}, added {r['added_keys']}), listen overflow {r['listen_overflow']}")
     meta = {"tag": args.tag, "work_dir": portable(work), "levels": levels, "reps": args.reps,
