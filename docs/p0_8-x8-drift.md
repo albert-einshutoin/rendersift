@@ -104,6 +104,7 @@ Decided after this PR: a network-level load failure on another origin than the p
 | none | unchanged | absent | unchanged |
 | third-party only | `ok` (if nothing else failed) | failed URLs, deduplicated | one re-render; the last try is used whole |
 | any same-origin (or unknown URL) | `load_failed`, as before | the third-party part, if any | re-rendered up to 3 times, as before |
+| the page's own document: it redirected to another origin that failed | `load_failed` | absent (every failure counts as the document's) | re-rendered up to 3 times |
 
 ### Sample: a third-party DNS failure
 
@@ -125,6 +126,7 @@ This changes existing fields, not only adds new ones. For the same input, compar
 | `error` | only third-party | `"N subresource load(s) failed at the network level"` | `null` (the key is still printed) |
 | `error` | S same-origin/unknown + T third-party, S > 0, T > 0 | `"S+T subresource load(s) failed at the network level"` | `"S subresource load(s) failed at the network level (+T third-party, see third_party_load_warnings)"` |
 | `status`, `error` | only same-origin or unknown-URL | `load_failed`, `"N subresource load(s) …"` | unchanged |
+| `status`, `error` | the document redirected to another origin that failed (Servo's error page) | `load_failed`, `"N subresource load(s) …"` (#10 as first merged gave `ok` and listed the failed hop as a third-party warning) | `load_failed`, `"the page's document load failed at the network level"` |
 | `net_error_count`, `net_errors` | any | every network error | unchanged (every error, any origin), but now also on `ok` results |
 | `third_party_load_warnings` (new) | at least one third-party | absent | deduplicated failed URLs; the key is omitted when empty |
 
@@ -158,6 +160,7 @@ Unchanged: jobs with no network error print the same result line, and give the s
 
 - Origin = scheme + host + port (`url::Url::origin`), with default ports filled in: `http://a.test` and `http://a.test:80` are the same origin; `https://a.test`, `http://a.test:8080` and `http://cdn.a.test` (a subdomain) are each a different origin.
 - **Redirects:** the page's origins are the job URL's origin plus the final document URL's origin (after a document redirect). A failed subresource is judged by the URL of the hop that failed, so a same-origin URL that redirects to a dead CDN is a third-party failure, and a CDN URL that redirects back to the page's origin and fails there is same-origin.
+- **The document itself is never third-party.** If the job URL redirects to another origin (`http://a.test/` → `https://a.test/`, → `https://www.a.test/`, or another port) and that hop fails at the network level, Servo loads its own network error page and still reports the job URL as the document URL, so the failed hop looks third-party. Servo continues a document redirect in a new fetch task, so the logger below cannot link the failed hop to the document. servo-render instead watches Servo's request hook (`WebViewDelegate::load_web_resource`, which only observes): it says when a main-frame document request is a redirect hop, though not that hop's URL. If the document was redirected and the document URL is still the job URL (fragment ignored) when the capture ends, the redirect never finished, the capture is the error page, and every failed load of the job counts as the document's: `load_failed`. A redirect that finishes moves the document URL, so its third-party failures stay warnings. A redirect chain that ends back at the job URL and has a failed third-party load is `load_failed`, which only fails closed. If a Servo update stopped reporting redirect hops, this would fall back to the old warning, so the live check of the fix (start URL 301/302 to a refusing, resetting or non-TLS origin) is the one to re-run then. Found by the post-merge review of #10.
 - **`data:`, `blob:`, `file:`, other non-http(s)/ws(s) URLs, and failures whose URL is unknown** count as same-origin. They stay `load_failed`, so the split can only turn a job `ok` when every failure is proven third-party.
 
 **How a failure gets its URL.** Servo's `network error` line has no URL. Servo runs each fetch in its own tokio task and logs `"<METHOD> request for <url>"` (info, `net::http_loader`) at the start of each network hop: the first request, each redirect hop and each CORS preflight. servo-render's logger keeps one "current hop URL" per tokio task ID and fails closed:

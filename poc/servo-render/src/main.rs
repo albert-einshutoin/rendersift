@@ -46,11 +46,11 @@ use serde::{Deserialize, Serialize};
 use servo::profile_traits::mem::MemoryReportResult;
 use servo::{
     ConsoleLogLevel, EventLoopWaker, JSValue, JavaScriptEvaluationError, LoadStatus, Preferences,
-    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebView,
-    WebViewBuilder, WebViewDelegate,
+    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebResourceLoad,
+    WebView, WebViewBuilder, WebViewDelegate,
 };
 use servo_base::generic_channel::GenericCallback;
-use url::{Origin, Url};
+use url::Url;
 
 mod load_origin;
 mod net_errors;
@@ -198,6 +198,8 @@ struct Delegate {
     load_complete: Cell<bool>,
     crashed: RefCell<Option<String>>,
     console_errors: RefCell<Vec<String>>,
+    /// Servo started a redirect hop of the main frame's document request.
+    document_redirected: Cell<bool>,
 }
 
 impl Delegate {
@@ -206,6 +208,7 @@ impl Delegate {
         self.load_complete.set(false);
         *self.crashed.borrow_mut() = None;
         self.console_errors.borrow_mut().clear();
+        self.document_redirected.set(false);
     }
 }
 
@@ -220,6 +223,16 @@ impl WebViewDelegate for Delegate {
     }
     fn notify_crashed(&self, _webview: WebView, reason: String, _backtrace: Option<String>) {
         *self.crashed.borrow_mut() = Some(reason);
+    }
+    /// Only observes: dropping `load` lets the request go on unchanged. Servo asks here before
+    /// each hop of a fetch; `is_redirect` is the only sign that the document was redirected (the
+    /// request URL stays the first hop's, and the network log cannot tell a document hop on
+    /// another origin from a subresource, Gemini #10 P1).
+    fn load_web_resource(&self, _webview: WebView, load: WebResourceLoad) {
+        let request = load.request();
+        if request.is_for_main_frame && request.is_redirect {
+            self.document_redirected.set(true);
+        }
     }
     fn show_console_message(&self, _webview: WebView, level: ConsoleLogLevel, message: String) {
         if matches!(level, ConsoleLogLevel::Error) {
@@ -441,7 +454,8 @@ impl Engine {
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
         let outcome = outcome.and_then(|()| {
-            let page = load_origin::page_origins(&job_url, webview.url().as_ref());
+            let redirected = delegate.document_redirected.get();
+            let page = load_origin::Page::new(&job_url, webview.url().as_ref(), redirected);
             check_loads(&mut result, net_errors::take(), &page)
         });
         result.load_complete = delegate.load_complete.get();
@@ -630,15 +644,24 @@ fn unwrap_wait<T>(wait: Wait<T>, what: &str) -> Result<T, (&'static str, String)
 /// P0.8: an ok capture whose same-origin subresource loads failed is `load_failed`: the page may
 /// show a fallback font or an app that never got its data, so its findings are not the page's.
 /// Failed third-party loads are listed in `third_party_load_warnings` and leave the status alone.
+/// A failed load of the page's own document (a redirect target on another origin included) is
+/// `load_failed` too: the capture is Servo's network error page. Which loads count as the
+/// document is `load_origin`'s rule.
 fn check_loads(
     result: &mut JobResult,
     seen: net_errors::NetErrors,
-    page: &[Origin],
+    page: &load_origin::Page,
 ) -> Result<(), (&'static str, String)> {
     let split = load_origin::split(&seen.failed_urls, page);
     result.net_error_count = seen.count;
     result.net_errors = seen.messages;
     result.third_party_load_warnings = split.third_party;
+    if split.document > 0 {
+        return Err((
+            "load_failed",
+            "the page's document load failed at the network level".into(),
+        ));
+    }
     if split.same_origin == 0 {
         return Ok(());
     }
@@ -728,7 +751,8 @@ mod tests {
     }
 
     fn check(urls: &[&str]) -> (Result<(), (&'static str, String)>, JobResult) {
-        let page = load_origin::page_origins(&Url::parse(PAGE).unwrap(), None);
+        let job = Url::parse(PAGE).unwrap();
+        let page = load_origin::Page::new(&job, None, false);
         let mut result = JobResult::default();
         let outcome = check_loads(&mut result, errors(urls), &page);
         (outcome, result)
@@ -788,6 +812,41 @@ mod tests {
         let (_, result) = check(&[CDN]);
         let line = serde_json::to_value(&result).unwrap();
         assert_eq!(line["third_party_load_warnings"], serde_json::json!([CDN]));
+    }
+
+    /// Gemini #10 P1: `http://127.0.0.1:8765/start` 301-redirects to another origin, which
+    /// resets the connection. Servo shows its error page and `webview.url()` stays the job URL.
+    #[test]
+    fn document_redirect_target_failure_is_load_failed() {
+        let job = Url::parse("http://127.0.0.1:8765/start").unwrap();
+        let target = Url::parse("http://127.0.0.1:8766/landing").unwrap();
+        let page = load_origin::Page::new(&job, Some(&job), true);
+        let mut result = JobResult::default();
+        let (status, error) =
+            check_loads(&mut result, errors(&[target.as_str()]), &page).unwrap_err();
+        assert_eq!(status, "load_failed");
+        assert_eq!(
+            error,
+            "the page's document load failed at the network level"
+        );
+        assert!(result.third_party_load_warnings.is_empty());
+    }
+
+    #[test]
+    fn unfinished_document_redirect_makes_every_failure_a_document_failure() {
+        let job = Url::parse(PAGE).unwrap();
+        let target = Url::parse("https://www.example.com/").unwrap();
+        let page = load_origin::Page::new(&job, Some(&job), true);
+        let mut result = JobResult::default();
+        let (status, error) =
+            check_loads(&mut result, errors(&[CDN, target.as_str()]), &page).unwrap_err();
+        assert_eq!(status, "load_failed");
+        assert_eq!(
+            error,
+            "the page's document load failed at the network level"
+        );
+        assert!(result.third_party_load_warnings.is_empty());
+        assert_eq!(result.net_error_count, 2);
     }
 
     #[test]
