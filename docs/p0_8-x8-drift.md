@@ -21,7 +21,7 @@ uv run python -m p0_8.burst                                        # Servo-free 
 
    | render | net errors | elements | missing / added | P0.6 shape |
    |---|---|---|---|---|
-   | b02-table-overflow@1280x800/after (3 reps) | 45, 1, 9 | 38, 10, 38 | 2 / 0 | the 2 overflow keys lost with all 38 elements (font fallback) |
+   | b02-table-overflow@1280x800/after (3 reps) | 45, 1, 9 | 38, 10, 38 | 2 / 0 | the 2 overflow keys lost; in 2 of the 3 reps with all 38 elements (font fallback), in the third with only 10 |
    | b02-table-overflow@390x844/after | 24 | 10 | 10 / 0 | the React app got no data |
    | b17-card-misaligned@390x844/before | 45 | 19 | 0 / 1 | the one *added* `horizontal-overflow` |
    | b15-menu-zindex@390x844/before | 1 | 1 | 6 / 0 | marker never seen, error page |
@@ -59,7 +59,7 @@ uv run python -m p0_8.burst                                        # Servo-free 
 | x4 | 0/0, 0/0, 0/0, 0/0, 0/0 | 0/0, 0/0, 0/0, 0/0, 0/0 | 2, 2, 2, 2, 3 |
 | x8 | **11/0, 12/0, 12/0**, 0/0, 0/0 | 0/0, 0/0, 0/0, 0/0, 0/0 | 10, 14, 13, 13, 13 |
 
-- **before, x8:** the drifted renders per rep were 2, 2, 2, 0, 0. In each of those 3 reps one render never saw the marker and waited the full 15 s (b17, b13, c05); those are the slow reps in the timing table. The missing keys all come from b02.
+- **before, x8:** the drifted renders per rep were 2, 2, 2, 0, 0. In each of those 3 reps one render never saw the marker and waited the full 15 s (b17, b13, c05); those are the slow reps in the timing table. The missing keys come from b02 (10 per rep at 390x844, plus 2 at 1280x800 in reps 1 and 2), except one in rep 0: `misaligned:#card-2` from `b17-card-misaligned@390x844/after`, the render that never saw the marker.
 - **after:** 0 renders were not ok and 0 missed the marker. No retry needed more than 2 extra tries.
 - **x4:** also loses loads (2–3 renders per rep). It drifted in none of these 5 reps, nor in P0.6's x4 runs.
 
