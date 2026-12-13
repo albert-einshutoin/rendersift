@@ -17,7 +17,8 @@
 //! P0.5 additions (all optional, P0 jobs are unchanged):
 //! - `out_native: null` skips the native capture and waits for the load event instead
 //!   (same as Playwright's `goto(wait_until="load")`).
-//! - `stabilize_js` is evaluated once the marker is seen, before the settle wait.
+//! - `stabilize_js` is evaluated once the marker is seen and the top-level document checked
+//!   (see `top_document` and `Engine::capture`), before the settle wait.
 //! - `probe_js` is evaluated after the settled capture; it must return a string, which is
 //!   passed back as `probe_result` (the layout detector returns JSON text).
 //!
@@ -38,6 +39,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -61,6 +63,8 @@ const MAX_WAKE_WAIT: Duration = Duration::from_millis(5);
 const FIXED_TEARDOWN: Duration = Duration::from_millis(200);
 const SIGNAL_TIMEOUT: Duration = Duration::from_millis(1000);
 const SIGNAL_POLL: Duration = Duration::from_millis(5);
+/// Settled screenshots taken at most per job when navigations keep replacing the checked document.
+const MAX_CAPTURES: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Teardown {
@@ -159,6 +163,11 @@ struct JobResult {
     /// unchanged. Listed whatever the status, `load_failed` included.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     third_party_load_warnings: Vec<String>,
+    /// #15: why the check of the top-level document (see `top_document`) gave no answer, or why
+    /// the settled capture could not be confirmed to show the checked document. The job then
+    /// counts the document as the page. Left out of the result line when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_check_warnings: Vec<String>,
 }
 
 struct WakeFlag {
@@ -417,27 +426,49 @@ impl Engine {
         }
     }
 
-    /// Whether the top-level document the capture ended on is the page or Servo's error page
-    /// (see `top_document`). A check that cannot run fails the job: without it a failed document
-    /// would pass as `ok`.
+    /// Whether the top-level document is the page or Servo's error page (see `top_document`),
+    /// marking it with `tag`. Only a crash fails the job: a check that gives no answer is
+    /// `Unknown`, which counts as the page (a warning says why), so the check never fails a page.
     fn top_document(
         &self,
         job: &Job,
         webview: &WebView,
         delegate: &Delegate,
+        tag: &str,
     ) -> Result<top_document::Shown, (&'static str, String)> {
+        use top_document::Shown;
         let deadline = Instant::now() + Duration::from_millis(job.timeout_ms);
-        let value = unwrap_wait(
-            self.eval(webview, delegate, deadline, top_document::PROBE),
-            "document check",
-        )?;
-        match value {
-            Ok(JSValue::String(json)) => top_document::classify(&json).map_err(|e| ("error", e)),
-            Ok(other) => Err((
-                "error",
-                format!("document check returned a non-string: {other:?}"),
-            )),
-            Err(e) => Err(("error", format!("document check eval failed: {e:?}"))),
+        Ok(
+            match self.eval(webview, delegate, deadline, &top_document::probe(tag)) {
+                Wait::Done(Ok(JSValue::String(value))) => top_document::classify(&value),
+                Wait::Done(Ok(other)) => {
+                    Shown::Unknown(format!("document check returned a non-string: {other:?}"))
+                }
+                Wait::Done(Err(e)) => Shown::Unknown(format!("document check eval failed: {e:?}")),
+                Wait::Crashed(reason) => {
+                    return Err(("crash", format!("document check: page crashed: {reason}")));
+                }
+                Wait::TimedOut => Shown::Unknown("document check timed out".into()),
+            },
+        )
+    }
+
+    /// Whether the document `top_document` marked with `tag` is still the top-level document.
+    /// `None` when that cannot be told (the eval failed or timed out).
+    fn still_shown(
+        &self,
+        job: &Job,
+        webview: &WebView,
+        delegate: &Delegate,
+        tag: &str,
+    ) -> Result<Option<bool>, (&'static str, String)> {
+        let deadline = Instant::now() + Duration::from_millis(job.timeout_ms);
+        match self.eval(webview, delegate, deadline, &top_document::still_shown(tag)) {
+            Wait::Done(Ok(JSValue::Boolean(same))) => Ok(Some(same)),
+            Wait::Done(_) | Wait::TimedOut => Ok(None),
+            Wait::Crashed(reason) => {
+                Err(("crash", format!("document check: page crashed: {reason}")))
+            }
         }
     }
 
@@ -465,8 +496,10 @@ impl Engine {
         };
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
-        let outcome = outcome.and_then(|()| {
-            let shown = self.top_document(job, &webview, &delegate)?;
+        let outcome = outcome.and_then(|shown| {
+            if let top_document::Shown::Unknown(why) = &shown {
+                result.document_check_warnings.push(why.clone());
+            }
             let page = load_origin::page_origins(&job_url, webview.url().as_ref());
             check_loads(&mut result, net_errors::take(), &page, &shown)
         });
@@ -542,6 +575,15 @@ impl Engine {
         Ok((context, webview, delegate))
     }
 
+    /// Takes the job's captures and returns what the top-level document of the last one is.
+    ///
+    /// The document check runs before any caller script (`stabilize_js`, `probe_js`) touches the
+    /// document. With a settled capture it marks the document first and confirms after the
+    /// screenshot that the same document is still shown; if a navigation committed in between,
+    /// it checks the new document and retakes the screenshot (at most `MAX_CAPTURES` in all), so
+    /// the status describes the document in the saved PNG. A native-only capture is checked
+    /// right after its screenshot, unconfirmed: retaking it would change the cold-render timing
+    /// the native capture measures.
     fn capture(
         &self,
         job: &Job,
@@ -550,7 +592,8 @@ impl Engine {
         start: Instant,
         deadline: Instant,
         result: &mut JobResult,
-    ) -> Result<(), (&'static str, String)> {
+    ) -> Result<top_document::Shown, (&'static str, String)> {
+        let tag = new_tag();
         if let Some(out_native) = &job.out_native {
             let image = unwrap_wait(
                 self.screenshot(webview, delegate, deadline),
@@ -573,8 +616,9 @@ impl Engine {
         }
 
         let Some(out_settled) = &job.out_settled else {
+            let shown = self.top_document(job, webview, delegate, &tag)?;
             result.page_errors = self.page_errors(webview, delegate, deadline);
-            return Ok(());
+            return Ok(shown);
         };
         // Wait for the fixture's own "done" marker, polling like the Chromium side.
         loop {
@@ -589,6 +633,7 @@ impl Engine {
             let _ = self.spin_until(delegate, next, || None::<()>);
         }
         result.t_marker_ms = Some(ms(start.elapsed()));
+        let mut shown = self.top_document(job, webview, delegate, &tag)?;
         if let Some(script) = &job.stabilize_js {
             result.stabilize_error = match self.eval(webview, delegate, deadline, script) {
                 Wait::Done(Ok(_)) => None,
@@ -600,15 +645,39 @@ impl Engine {
         let settle = (Instant::now() + Duration::from_millis(job.settle_ms)).min(deadline);
         let _ = self.spin_until(delegate, settle, || None::<()>);
         let settled_deadline = Instant::now() + Duration::from_millis(job.timeout_ms);
-        let image = unwrap_wait(
-            self.screenshot(webview, delegate, settled_deadline),
-            "settled screenshot",
-        )?
-        .map_err(|e| ("error", format!("settled screenshot failed: {e}")))?;
+        let mut captures = 0;
+        let image = loop {
+            captures += 1;
+            let image = unwrap_wait(
+                self.screenshot(webview, delegate, settled_deadline),
+                "settled screenshot",
+            )?
+            .map_err(|e| ("error", format!("settled screenshot failed: {e}")))?;
+            match self.still_shown(job, webview, delegate, &tag)? {
+                Some(true) => break image,
+                None => {
+                    result.document_check_warnings.push(
+                        "could not confirm the settled capture shows the checked document".into(),
+                    );
+                    break image;
+                }
+                Some(false) if captures >= MAX_CAPTURES => {
+                    return Err((
+                        "error",
+                        format!(
+                            "the top-level document changed during each of {captures} settled captures"
+                        ),
+                    ));
+                }
+                // A navigation committed during the capture: check the new document, retake.
+                Some(false) => shown = self.top_document(job, webview, delegate, &tag)?,
+            }
+        };
         image
             .save(out_settled)
             .map_err(|e| ("error", format!("write png: {e}")))?;
         result.t_settled_ms = Some(ms(start.elapsed()));
+        let mut probe_error = None;
         if let Some(script) = &job.probe_js {
             let t_probe = Instant::now();
             let value = unwrap_wait(
@@ -616,17 +685,31 @@ impl Engine {
                 "probe",
             )?;
             result.t_probe_ms = Some(ms(t_probe.elapsed()));
-            result.probe_result = Some(match value {
-                Ok(JSValue::String(text)) => text,
-                Ok(other) => {
-                    return Err(("error", format!("probe returned a non-string: {other:?}")));
-                }
-                Err(e) => return Err(("error", format!("probe eval failed: {e:?}"))),
-            });
+            match value {
+                Ok(JSValue::String(text)) => result.probe_result = Some(text),
+                Ok(other) => probe_error = Some(format!("probe returned a non-string: {other:?}")),
+                Err(e) => probe_error = Some(format!("probe eval failed: {e:?}")),
+            }
         }
         result.page_errors = self.page_errors(webview, delegate, settled_deadline);
-        Ok(())
+        match (probe_error, &shown) {
+            // A caller probe written for the page may well fail on Servo's error page: the job's
+            // status stays the document's `load_failed`, and the probe's failure is listed.
+            (Some(error), top_document::Shown::ErrorPage(_)) => result.page_errors.push(error),
+            (Some(error), _) => return Err(("error", error)),
+            (None, _) => {}
+        }
+        Ok(shown)
     }
+}
+
+/// A name, new per job, that `top_document` marks the checked document with.
+fn new_tag() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "__renderSiftChecked{}",
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 /// Start-up SIGSEGV mitigation (docs/servo-start-crash.md). In every crash report, Servo's
@@ -965,6 +1048,19 @@ mod tests {
         assert_eq!(result.third_party_load_warnings, vec![image.to_owned()]);
         let (outcome, _) = check(&["http://127.0.0.1:8766/reset.png"]);
         assert_eq!(outcome, Ok(()));
+    }
+
+    /// #15 review (P2): a document check that gave no answer counts as the page, so a normal
+    /// page stays ok (third-party failures stay warnings, same-origin ones `load_failed`).
+    #[test]
+    fn unknown_document_counts_as_the_page() {
+        let unknown = || top_document::Shown::Unknown("document check eval failed".into());
+        let image = "https://cdn.example.com/x.png";
+        let (outcome, result) = check_job(PAGE, PAGE, unknown(), &[image]);
+        assert_eq!(outcome, Ok(()));
+        assert_eq!(result.third_party_load_warnings, vec![image.to_owned()]);
+        let (outcome, _) = check_job(PAGE, PAGE, unknown(), &[SAME]);
+        assert_eq!(outcome.unwrap_err().0, "load_failed");
     }
 
     #[test]
