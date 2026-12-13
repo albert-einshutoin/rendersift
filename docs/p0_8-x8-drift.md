@@ -92,19 +92,19 @@ uv run python -m p0_8.burst                                        # Servo-free 
 
 - **It removes the symptom per render, not the burst.** Under heavier load (more processes, more requests per page) a page could fail 4 times in a row. It then stays `load_failed`, visible and counted, never a silent `ok`. In these runs no render needed more than 2 extra tries.
 - **It depends on a Servo log line.** If a later Servo release rewords or removes `"network error"` in `net::http_loader`, detection goes silent and `p0_8.run --no-load-retry` would show drift again. The unit tests pin the filter, not Servo's wording; re-check after a Servo bump.
-- **Only same-origin network errors fail the page.** A failed load on another origin is a warning, not `load_failed`; see [Third-party load failures](#third-party-load-failures) below.
+- **Only same-origin network errors fail the page.** A failed load on another origin is a warning, not `load_failed`, unless it is the page's own document; see [Third-party load failures](#third-party-load-failures) below.
 - **Safe parallelism.** With the fix, x8 had 0 drift in 5 of 5 reps. Without it, x4 lost loads but did not drift in these runs, and x8 did.
 
 ## Third-party load failures
 
-Decided after this PR: a network-level load failure on another origin than the page under test does not fail the job. servo-render keeps inspecting the page and lists the failed URLs in a new optional result field.
+Decided after this PR: a network-level load failure on another origin than the page under test does not fail the job. servo-render keeps inspecting the page and lists the failed URLs in a new optional result field. The page's own document is the exception: when it fails to load, on any origin, the job is `load_failed` (see [the page's own document](#the-pages-own-document)).
 
 | failures in the job | `status` | `third_party_load_warnings` | harness |
 |---|---|---|---|
 | none | unchanged | absent | unchanged |
 | third-party only | `ok` (if nothing else failed) | failed URLs, deduplicated | one re-render; the last try is used whole |
 | any same-origin (or unknown URL) | `load_failed`, as before | the third-party part, if any | re-rendered up to 3 times, as before |
-| the page's own document: it redirected to another origin that failed | `load_failed` | absent (every failure counts as the document's) | re-rendered up to 3 times |
+| the page's own document (the capture shows Servo's error page), whatever failed and on any origin | `load_failed` | absent (the failed loads were the document's) | re-rendered up to 3 times |
 
 ### Sample: a third-party DNS failure
 
@@ -125,8 +125,8 @@ This changes existing fields, not only adds new ones. For the same input, compar
 | `status` | only third-party | `load_failed` | `ok` |
 | `error` | only third-party | `"N subresource load(s) failed at the network level"` | `null` (the key is still printed) |
 | `error` | S same-origin/unknown + T third-party, S > 0, T > 0 | `"S+T subresource load(s) failed at the network level"` | `"S subresource load(s) failed at the network level (+T third-party, see third_party_load_warnings)"` |
-| `status`, `error` | only same-origin or unknown-URL | `load_failed`, `"N subresource load(s) …"` | unchanged |
-| `status`, `error` | the document redirected to another origin that failed (Servo's error page) | `load_failed`, `"N subresource load(s) …"` (#10 as first merged gave `ok` and listed the failed hop as a third-party warning) | `load_failed`, `"the page's document load failed at the network level"` |
+| `status`, `error` | only same-origin or unknown-URL subresources (the page itself loaded) | `load_failed`, `"N subresource load(s) …"` | unchanged |
+| `status`, `error`, `third_party_load_warnings` | the page's own document failed: the capture shows Servo's error page (job URL, a redirect hop on any origin, an HSTS upgrade, a later client-side navigation) | `load_failed`, `"N subresource load(s) …"`; but `ok` if no network error was logged. #10 as first merged gave `ok` and listed the failed hop as a third-party warning when it was on another origin | `load_failed`, `"the page's document failed to load; Servo showed its error page: <its text>"` (e.g. `Could not load the requested page: client error (Connect)`), no warnings |
 | `net_error_count`, `net_errors` | any | every network error | unchanged (every error, any origin), but now also on `ok` results |
 | `third_party_load_warnings` (new) | at least one third-party | absent | deduplicated failed URLs; the key is omitted when empty |
 
@@ -154,14 +154,21 @@ This changes existing fields, not only adds new ones. For the same input, compar
 | `p0_8` `renders.csv` / `levels.csv` | any | | `third_party_retries`, `third_party_load_warnings` / `third_party_warned` appended; existing columns and order unchanged |
 | P0, P0.5, near-miss (call `eng.render` directly, no retries) | only third-party | not `ok` | `ok` |
 
-Unchanged: jobs with no network error print the same result line, and give the same harness fields plus `third_party_retries` 0; a job whose every try has a same-origin or unknown-URL failure keeps `load_failed` with 3 re-renders; crash retries; the P0.8 fixtures (all on the page's origin) behave the same. There is no flag to restore the old status for third-party failures.
+Unchanged: jobs with no network error whose document loaded print the same result line, and give the same harness fields plus `third_party_retries` 0; a job whose every try has a same-origin or unknown-URL failure keeps `load_failed` with 3 re-renders; crash retries; the P0.8 fixtures (all on the page's origin) behave the same. There is no flag to restore the old status for third-party failures.
 
 **What "same origin" means.**
 
 - Origin = scheme + host + port (`url::Url::origin`), with default ports filled in: `http://a.test` and `http://a.test:80` are the same origin; `https://a.test`, `http://a.test:8080` and `http://cdn.a.test` (a subdomain) are each a different origin.
 - **Redirects:** the page's origins are the job URL's origin plus the final document URL's origin (after a document redirect). A failed subresource is judged by the URL of the hop that failed, so a same-origin URL that redirects to a dead CDN is a third-party failure, and a CDN URL that redirects back to the page's origin and fails there is same-origin.
-- **The document itself is never third-party.** If the job URL redirects to another origin (`http://a.test/` → `https://a.test/`, → `https://www.a.test/`, or another port) and that hop fails at the network level, Servo loads its own network error page and still reports the job URL as the document URL, so the failed hop looks third-party. Servo continues a document redirect in a new fetch task, so the logger below cannot link the failed hop to the document. servo-render instead watches Servo's request hook (`WebViewDelegate::load_web_resource`, which only observes): it says when a main-frame document request is a redirect hop, though not that hop's URL. If the document was redirected and the document URL is still the job URL (fragment ignored) when the capture ends, the redirect never finished, the capture is the error page, and every failed load of the job counts as the document's: `load_failed`. A redirect that finishes moves the document URL, so its third-party failures stay warnings. A redirect chain that ends back at the job URL and has a failed third-party load is `load_failed`, which only fails closed. If a Servo update stopped reporting redirect hops, this would fall back to the old warning, so the live check of the fix (start URL 301/302 to a refusing, resetting or non-TLS origin) is the one to re-run then. Found by the post-merge review of #10.
+- **The page's own document** is judged separately, below.
 - **`data:`, `blob:`, `file:`, other non-http(s)/ws(s) URLs, and failures whose URL is unknown** count as same-origin. They stay `load_failed`, so the split can only turn a job `ok` when every failure is proven third-party.
+
+<a id="the-pages-own-document"></a>**The page's own document.** When Servo 0.8.0 cannot load a navigation's document (a network error on the job URL, on any redirect hop, after an HSTS `http` → `https` upgrade, or on a client-side navigation such as `location.replace` or a meta refresh), it does not fail the navigation: it shows its own error page (`neterror.html`, or `badcert.html` / `crash.html`) with the WebView URL left at the navigation's URL. The network log cannot tell that failed fetch from a subresource (Servo continues a redirect in a new fetch task), and Servo's request hook cannot either (it reports the first hop's URL, and an iframe's own navigation looks like a main-frame document request). So after the capture servo-render asks the top-level document itself, with one script (Servo runs embedder scripts in the top-level browsing context, never in an iframe). It is Servo's error page when both hold:
+
+- its origin is opaque (`document.domain` is empty): Servo makes the error document's origin opaque, which a page served over http(s) never has unless it is sandboxed (CSP `sandbox`);
+- it is one of Servo's templates: title `Error loading page` and text `Could not load the requested page: …`, title `Certificate error`, or no title and text `Servo crashed!`.
+
+Then the job is `load_failed` with the page's text in `error`, whatever the network log says, and no third-party warnings. Otherwise the page loaded and its failed loads are split by origin as above, with the WebView URL at the end of the capture as the final document URL. A healthy page is therefore never failed by an iframe that navigates or redirects, or by a URL that ends back at the job URL (a redirect round trip, `history.replaceState`). If the check cannot run (the script fails or returns something else), the job is `error`, not `ok`. A page that copies the error page's text on its own origin is a page; a sandboxed page that copies it exactly would be read as Servo's error page. Both rules are Servo 0.8.0 facts: after a Servo bump, re-run the live cases in the #15 evidence. Found by the reviews of #10 and #15.
 
 **How a failure gets its URL.** Servo's `network error` line has no URL. Servo runs each fetch in its own tokio task and logs `"<METHOD> request for <url>"` (info, `net::http_loader`) at the start of each network hop: the first request, each redirect hop and each CORS preflight. servo-render's logger keeps one "current hop URL" per tokio task ID and fails closed:
 
@@ -173,4 +180,4 @@ So a failure is third-party only if the line just before it on the same task was
 
 **Retry policy: one re-render, then warn.** An `ok` job with third-party warnings is rendered once more, and the harness uses the last try whole (status, error, findings, PNG, warnings), as with every retry. The second try can therefore come back plain `ok` (transient reset), `ok` with warnings (kept), or `load_failed` (then the `load_failed` retries take over, up to 3; see the *T, S, …* row above for the extra try). One retry clears a transient reset (no P0.8 render needed more than 2 tries); a persistent outage (DNS failure, dead host) fails every try, and more tries would only cost time.
 
-**Checks.** `p0_8.run --levels 1,4,8 --reps 5` with this change: 0 missing / 0 added keys in all 5 reps at every level, 0 `not_ok`, 0 `load_failed` and 0 `third_party_warned` (the fixtures are all on the page's origin); same-origin re-renders per rep were 3–4 at x4 and 9–20 at x8 (measured at bd5c674, 5 reps; the code is unchanged since; 10–14 at x8 in the `after` run above). With the real binary on a local page, a load from `https://third-party.invalid/` gave `ok` + warning, a reset on the page's own server gave `load_failed` with 3 re-renders, and both together gave `load_failed` with the third-party URL listed.
+**Checks.** `p0_8.run --levels 1,4,8 --reps 5` with this change: 0 missing / 0 added keys in all 5 reps at every level, 0 `not_ok`, 0 `load_failed` and 0 `third_party_warned` (the fixtures are all on the page's origin); same-origin re-renders per rep were 3–4 at x4 and 9–20 at x8 (measured at bd5c674, 5 reps, before the document check above was added and not re-measured since; 10–14 at x8 in the `after` run above). With the real binary on a local page, a load from `https://third-party.invalid/` gave `ok` + warning, a reset on the page's own server gave `load_failed` with 3 re-renders, and both together gave `load_failed` with the third-party URL listed.

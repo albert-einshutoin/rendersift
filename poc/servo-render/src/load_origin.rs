@@ -11,70 +11,30 @@
 //! URL that redirected to another origin counts as third-party only if the failing hop is there.
 //! A load whose URL is unknown, unparsable or not http(s)/ws(s) (data:, blob:, file:, ...) counts
 //! as same-origin, so anything unclear keeps today's `load_failed`.
-//!
-//! The page's own document is never a warning. When a redirect of the document leads to another
-//! origin that fails (`http://a.test/` 301 to `https://www.a.test/`, reset), Servo shows its
-//! network error page and still reports the job URL as the document URL, so the failed hop looks
-//! third-party. Neither the network log nor Servo's request hook names the hop's URL (the hook
-//! only says a document request is a redirect), so the rule is: if the document was redirected
-//! but its URL is still the job URL, the redirect never finished and every failed load is a
-//! document failure. A redirect chain that ends back at the job URL and then has a failed
-//! third-party load is `load_failed` too; that only fails closed.
 
 use url::{Origin, Url};
 
-/// Failed loads of one job, split by what failed.
+/// Failed loads of one job, split by origin.
 #[derive(Debug, Default, PartialEq)]
 pub struct LoadSplit {
-    /// Failed loads counted as the page's own document: all of them when its redirect never
-    /// finished, else none.
-    pub document: usize,
     /// Failed loads on the page's origin, or of unknown origin.
     pub same_origin: usize,
     /// Distinct failed third-party URLs, in the order first seen.
     pub third_party: Vec<String>,
 }
 
-/// The page under test.
-pub struct Page {
-    /// The job URL's origin and, after a redirect of the document, the final document URL's.
-    origins: Vec<Origin>,
-    /// The document was redirected and its URL is still the job URL (or unknown).
-    redirect_unfinished: bool,
+/// The origins that count as the page under test.
+pub fn page_origins(job_url: &Url, document_url: Option<&Url>) -> Vec<Origin> {
+    std::iter::once(job_url)
+        .chain(document_url)
+        .map(Url::origin)
+        .collect()
 }
 
-impl Page {
-    /// `document_redirected`: Servo saw a redirect of the main frame's document request.
-    pub fn new(job_url: &Url, document_url: Option<&Url>, document_redirected: bool) -> Self {
-        let origins = std::iter::once(job_url)
-            .chain(document_url)
-            .map(Url::origin)
-            .collect();
-        let redirect_unfinished = document_redirected
-            && document_url.is_none_or(|d| without_fragment(d) == without_fragment(job_url));
-        Page {
-            origins,
-            redirect_unfinished,
-        }
-    }
-}
-
-fn without_fragment(url: &Url) -> Url {
-    let mut url = url.clone();
-    url.set_fragment(None);
-    url
-}
-
-/// Split failed loads (`None` = URL unknown) into document, same-origin and third-party.
-pub fn split(failed: &[Option<String>], page: &Page) -> LoadSplit {
-    if page.redirect_unfinished {
-        return LoadSplit {
-            document: failed.len(),
-            ..LoadSplit::default()
-        };
-    }
+/// Split failed loads (`None` = URL unknown) into same-origin and third-party.
+pub fn split(failed: &[Option<String>], page: &[Origin]) -> LoadSplit {
     failed.iter().fold(LoadSplit::default(), |mut acc, url| {
-        match url.as_deref().filter(|u| is_third_party(u, &page.origins)) {
+        match url.as_deref().filter(|u| is_third_party(u, page)) {
             Some(u) if !acc.third_party.iter().any(|seen| seen == u) => {
                 acc.third_party.push(u.to_owned())
             }
@@ -100,12 +60,8 @@ mod tests {
     const PAGE: &str = "http://127.0.0.1:8765/b02/index.html";
     const CDN_FONT: &str = "https://cdn.example.com/fonts/inter.woff2";
 
-    fn url(u: &str) -> Url {
-        Url::parse(u).unwrap()
-    }
-
-    fn page() -> Page {
-        Page::new(&url(PAGE), None, false)
+    fn page() -> Vec<Origin> {
+        page_origins(&Url::parse(PAGE).unwrap(), None)
     }
 
     fn some(urls: &[&str]) -> Vec<Option<String>> {
@@ -118,7 +74,6 @@ mod tests {
         assert_eq!(
             got,
             LoadSplit {
-                document: 0,
                 same_origin: 0,
                 third_party: vec![CDN_FONT.into()],
             }
@@ -158,7 +113,7 @@ mod tests {
 
     #[test]
     fn origin_is_scheme_host_and_port() {
-        let page = Page::new(&url("http://a.test/x"), None, false);
+        let page = page_origins(&Url::parse("http://a.test/x").unwrap(), None);
         let failed = some(&[
             "http://a.test:80/default-port",
             "https://a.test/other-scheme",
@@ -172,9 +127,9 @@ mod tests {
 
     #[test]
     fn redirected_document_origin_is_the_page_too() {
-        let job = url("http://a.test/");
-        let doc = url("https://www.a.test/");
-        let page = Page::new(&job, Some(&doc), true);
+        let job = Url::parse("http://a.test/").unwrap();
+        let doc = Url::parse("https://www.a.test/").unwrap();
+        let page = page_origins(&job, Some(&doc));
         let got = split(
             &some(&["https://www.a.test/app.js", "http://a.test/x"]),
             &page,
@@ -192,65 +147,5 @@ mod tests {
         ]);
         let got = split(&failed, &page());
         assert_eq!((got.same_origin, got.third_party.len()), (4, 0));
-    }
-
-    /// Gemini #10 P1: the document redirects to another origin, which fails at the network level.
-    /// Servo shows its error page and keeps the job URL as the document URL.
-    #[test]
-    fn document_redirect_target_failure_is_a_document_failure() {
-        for (job, target) in [
-            (
-                "http://127.0.0.1:8765/start",
-                "https://127.0.0.1:8765/start",
-            ),
-            ("http://a.test/", "https://www.a.test/"),
-            ("http://a.test/#top", "http://b.test:81/landing"),
-        ] {
-            for document_url in [
-                Some(url(job)),
-                Some(url(job.trim_end_matches("#top"))),
-                None,
-            ] {
-                let page = Page::new(&url(job), document_url.as_ref(), true);
-                let got = split(&some(&[target]), &page);
-                assert_eq!(
-                    got,
-                    LoadSplit {
-                        document: 1,
-                        ..LoadSplit::default()
-                    },
-                    "{job} -> {target}, document {document_url:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn failure_without_a_document_redirect_keeps_the_origin_split() {
-        let page = Page::new(&url(PAGE), Some(&url(PAGE)), false);
-        let got = split(&some(&[CDN_FONT, "http://127.0.0.1:8765/a.png"]), &page);
-        assert_eq!(
-            got,
-            LoadSplit {
-                document: 0,
-                same_origin: 1,
-                third_party: vec![CDN_FONT.into()],
-            }
-        );
-    }
-
-    #[test]
-    fn finished_redirect_keeps_the_origin_split() {
-        let job = url("http://a.test/");
-        let page = Page::new(&job, Some(&url("https://www.a.test/")), true);
-        let got = split(&some(&[CDN_FONT]), &page);
-        assert_eq!(
-            got,
-            LoadSplit {
-                document: 0,
-                same_origin: 0,
-                third_party: vec![CDN_FONT.into()],
-            }
-        );
     }
 }

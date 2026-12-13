@@ -46,14 +46,15 @@ use serde::{Deserialize, Serialize};
 use servo::profile_traits::mem::MemoryReportResult;
 use servo::{
     ConsoleLogLevel, EventLoopWaker, JSValue, JavaScriptEvaluationError, LoadStatus, Preferences,
-    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebResourceLoad,
-    WebView, WebViewBuilder, WebViewDelegate,
+    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebView,
+    WebViewBuilder, WebViewDelegate,
 };
 use servo_base::generic_channel::GenericCallback;
-use url::Url;
+use url::{Origin, Url};
 
 mod load_origin;
 mod net_errors;
+mod top_document;
 
 const READY_POLL: Duration = Duration::from_millis(50);
 const MAX_WAKE_WAIT: Duration = Duration::from_millis(5);
@@ -198,8 +199,6 @@ struct Delegate {
     load_complete: Cell<bool>,
     crashed: RefCell<Option<String>>,
     console_errors: RefCell<Vec<String>>,
-    /// Servo started a redirect hop of the main frame's document request.
-    document_redirected: Cell<bool>,
 }
 
 impl Delegate {
@@ -208,7 +207,6 @@ impl Delegate {
         self.load_complete.set(false);
         *self.crashed.borrow_mut() = None;
         self.console_errors.borrow_mut().clear();
-        self.document_redirected.set(false);
     }
 }
 
@@ -223,16 +221,6 @@ impl WebViewDelegate for Delegate {
     }
     fn notify_crashed(&self, _webview: WebView, reason: String, _backtrace: Option<String>) {
         *self.crashed.borrow_mut() = Some(reason);
-    }
-    /// Only observes: dropping `load` lets the request go on unchanged. Servo asks here before
-    /// each hop of a fetch; `is_redirect` is the only sign that the document was redirected (the
-    /// request URL stays the first hop's, and the network log cannot tell a document hop on
-    /// another origin from a subresource, Gemini #10 P1).
-    fn load_web_resource(&self, _webview: WebView, load: WebResourceLoad) {
-        let request = load.request();
-        if request.is_for_main_frame && request.is_redirect {
-            self.document_redirected.set(true);
-        }
     }
     fn show_console_message(&self, _webview: WebView, level: ConsoleLogLevel, message: String) {
         if matches!(level, ConsoleLogLevel::Error) {
@@ -429,6 +417,30 @@ impl Engine {
         }
     }
 
+    /// Whether the top-level document the capture ended on is the page or Servo's error page
+    /// (see `top_document`). A check that cannot run fails the job: without it a failed document
+    /// would pass as `ok`.
+    fn top_document(
+        &self,
+        job: &Job,
+        webview: &WebView,
+        delegate: &Delegate,
+    ) -> Result<top_document::Shown, (&'static str, String)> {
+        let deadline = Instant::now() + Duration::from_millis(job.timeout_ms);
+        let value = unwrap_wait(
+            self.eval(webview, delegate, deadline, top_document::PROBE),
+            "document check",
+        )?;
+        match value {
+            Ok(JSValue::String(json)) => top_document::classify(&json).map_err(|e| ("error", e)),
+            Ok(other) => Err((
+                "error",
+                format!("document check returned a non-string: {other:?}"),
+            )),
+            Err(e) => Err(("error", format!("document check eval failed: {e:?}"))),
+        }
+    }
+
     fn render(&self, job: &Job) -> JobResult {
         let mut result = JobResult {
             id: job.id.clone(),
@@ -454,9 +466,9 @@ impl Engine {
 
         let outcome = self.capture(job, &webview, &delegate, start, deadline, &mut result);
         let outcome = outcome.and_then(|()| {
-            let redirected = delegate.document_redirected.get();
-            let page = load_origin::Page::new(&job_url, webview.url().as_ref(), redirected);
-            check_loads(&mut result, net_errors::take(), &page)
+            let shown = self.top_document(job, &webview, &delegate)?;
+            let page = load_origin::page_origins(&job_url, webview.url().as_ref());
+            check_loads(&mut result, net_errors::take(), &page, &shown)
         });
         result.load_complete = delegate.load_complete.get();
         result.console_errors = delegate.console_errors.borrow().clone();
@@ -644,24 +656,25 @@ fn unwrap_wait<T>(wait: Wait<T>, what: &str) -> Result<T, (&'static str, String)
 /// P0.8: an ok capture whose same-origin subresource loads failed is `load_failed`: the page may
 /// show a fallback font or an app that never got its data, so its findings are not the page's.
 /// Failed third-party loads are listed in `third_party_load_warnings` and leave the status alone.
-/// A failed load of the page's own document (a redirect target on another origin included) is
-/// `load_failed` too: the capture is Servo's network error page. Which loads count as the
-/// document is `load_origin`'s rule.
+/// If the capture shows Servo's error page instead of the page, the page's own document failed
+/// (on any origin, redirect hops included): `load_failed`, whatever the network log says, with no
+/// warnings, since the failed loads were the document's, not the page's subresources.
 fn check_loads(
     result: &mut JobResult,
     seen: net_errors::NetErrors,
-    page: &load_origin::Page,
+    page: &[Origin],
+    shown: &top_document::Shown,
 ) -> Result<(), (&'static str, String)> {
-    let split = load_origin::split(&seen.failed_urls, page);
     result.net_error_count = seen.count;
     result.net_errors = seen.messages;
-    result.third_party_load_warnings = split.third_party;
-    if split.document > 0 {
+    if let top_document::Shown::ErrorPage(reason) = shown {
         return Err((
             "load_failed",
-            "the page's document load failed at the network level".into(),
+            format!("the page's document failed to load; Servo showed its error page: {reason}"),
         ));
     }
+    let split = load_origin::split(&seen.failed_urls, page);
+    result.third_party_load_warnings = split.third_party;
     if split.same_origin == 0 {
         return Ok(());
     }
@@ -750,12 +763,40 @@ mod tests {
         }
     }
 
-    fn check(urls: &[&str]) -> (Result<(), (&'static str, String)>, JobResult) {
-        let job = Url::parse(PAGE).unwrap();
-        let page = load_origin::Page::new(&job, None, false);
+    fn url(u: &str) -> Url {
+        Url::parse(u).unwrap()
+    }
+
+    /// One job's check: the job URL, the WebView URL at the end, what the top-level document
+    /// is, and the failed loads' URLs.
+    fn check_job(
+        job: &str,
+        document: &str,
+        shown: top_document::Shown,
+        urls: &[&str],
+    ) -> (Result<(), (&'static str, String)>, JobResult) {
+        let page = load_origin::page_origins(&url(job), Some(&url(document)));
         let mut result = JobResult::default();
-        let outcome = check_loads(&mut result, errors(urls), &page);
+        let outcome = check_loads(&mut result, errors(urls), &page, &shown);
         (outcome, result)
+    }
+
+    fn check(urls: &[&str]) -> (Result<(), (&'static str, String)>, JobResult) {
+        check_job(PAGE, PAGE, top_document::Shown::Page, urls)
+    }
+
+    fn error_page(reason: &str) -> top_document::Shown {
+        top_document::Shown::ErrorPage(format!("Could not load the requested page: {reason}"))
+    }
+
+    fn document_failed(reason: &str) -> Result<(), (&'static str, String)> {
+        Err((
+            "load_failed",
+            format!(
+                "the page's document failed to load; Servo showed its error page: \
+                 Could not load the requested page: {reason}"
+            ),
+        ))
     }
 
     #[test]
@@ -814,39 +855,116 @@ mod tests {
         assert_eq!(line["third_party_load_warnings"], serde_json::json!([CDN]));
     }
 
-    /// Gemini #10 P1: `http://127.0.0.1:8765/start` 301-redirects to another origin, which
-    /// resets the connection. Servo shows its error page and `webview.url()` stays the job URL.
+    /// Gemini #10 P1 (live cases start-reset, start-refused, start-tls): the job URL redirects
+    /// to another origin that resets, refuses or is not TLS. Servo shows its error page, the
+    /// WebView URL stays the job URL, and the failed hop looks third-party.
     #[test]
-    fn document_redirect_target_failure_is_load_failed() {
-        let job = Url::parse("http://127.0.0.1:8765/start").unwrap();
-        let target = Url::parse("http://127.0.0.1:8766/landing").unwrap();
-        let page = load_origin::Page::new(&job, Some(&job), true);
-        let mut result = JobResult::default();
-        let (status, error) =
-            check_loads(&mut result, errors(&[target.as_str()]), &page).unwrap_err();
-        assert_eq!(status, "load_failed");
-        assert_eq!(
-            error,
-            "the page's document load failed at the network level"
-        );
+    fn failed_cross_origin_document_redirect_is_load_failed() {
+        const START: &str = "http://127.0.0.1:8765/start";
+        for (target, reason) in [
+            (
+                "http://127.0.0.1:8766/reset-landing",
+                "client error (SendRequest)",
+            ),
+            ("http://127.0.0.1:8767/landing", "client error (Connect)"),
+            ("https://127.0.0.1:8765/start", "client error (Connect)"),
+        ] {
+            let (outcome, result) = check_job(START, START, error_page(reason), &[target]);
+            assert_eq!(outcome, document_failed(reason), "{target}");
+            assert!(result.third_party_load_warnings.is_empty());
+            assert_eq!(result.net_error_count, 1);
+        }
+    }
+
+    /// #15 review P1: an HSTS-preloaded `http://` host is fetched as `https://` with no redirect
+    /// hop, and the https load fails.
+    #[test]
+    fn failed_hsts_upgraded_document_is_load_failed() {
+        let job = "http://rendersift-nonexistent.github.com/";
+        let hop = "https://rendersift-nonexistent.github.com/";
+        let reason = "client error (Connect)";
+        let (outcome, result) = check_job(job, job, error_page(reason), &[hop]);
+        assert_eq!(outcome, document_failed(reason));
         assert!(result.third_party_load_warnings.is_empty());
     }
 
+    /// #15 review P2: a client-side navigation (`location.replace`, meta refresh) to U on the
+    /// page's origin, then U redirects to another origin that fails. The WebView URL is U.
     #[test]
-    fn unfinished_document_redirect_makes_every_failure_a_document_failure() {
-        let job = Url::parse(PAGE).unwrap();
-        let target = Url::parse("https://www.example.com/").unwrap();
-        let page = load_origin::Page::new(&job, Some(&job), true);
-        let mut result = JobResult::default();
-        let (status, error) =
-            check_loads(&mut result, errors(&[CDN, target.as_str()]), &page).unwrap_err();
-        assert_eq!(status, "load_failed");
-        assert_eq!(
-            error,
-            "the page's document load failed at the network level"
-        );
+    fn failed_redirect_after_a_client_side_navigation_is_load_failed() {
+        let job = "http://127.0.0.1:8765/client-js-then-redir";
+        let u = "http://127.0.0.1:8765/start-reset";
+        let reason = "client error (SendRequest)";
+        let failed = ["http://127.0.0.1:8766/reset-landing"];
+        let (outcome, result) = check_job(job, u, error_page(reason), &failed);
+        assert_eq!(outcome, document_failed(reason));
         assert!(result.third_party_load_warnings.is_empty());
-        assert_eq!(result.net_error_count, 2);
+    }
+
+    /// #15 review P3: the document fails on the page's own origin (the job URL itself, or a
+    /// same-origin redirect hop). The error names the document, not a subresource.
+    #[test]
+    fn failed_same_origin_document_is_a_document_failure() {
+        let job = "http://127.0.0.1:8765/same-fail";
+        let reason = "client error (SendRequest)";
+        for failed in [job, "http://127.0.0.1:8765/reset-local"] {
+            let (outcome, _) = check_job(job, job, error_page(reason), &[failed]);
+            assert_eq!(outcome, document_failed(reason), "{failed}");
+        }
+    }
+
+    /// Servo's error page with no network error logged (a failure the log does not cover) is
+    /// still a failed document.
+    #[test]
+    fn error_page_without_a_logged_network_error_is_load_failed() {
+        let reason = "ContentSecurityPolicy";
+        let (outcome, result) = check_job(PAGE, PAGE, error_page(reason), &[]);
+        assert_eq!(outcome, document_failed(reason));
+        assert_eq!(result.net_error_count, 0);
+    }
+
+    /// #15 review P2: the healthy page has an iframe that navigates itself (JS or meta refresh)
+    /// through a redirect, and one dead third-party image. The top-level document is the page.
+    #[test]
+    fn healthy_page_with_a_navigating_iframe_keeps_third_party_warnings() {
+        let job = "http://127.0.0.1:8765/page-iframe-js";
+        let image = "http://127.0.0.1:8799/tracker.png";
+        let (outcome, result) = check_job(job, job, top_document::Shown::Page, &[image]);
+        assert_eq!(outcome, Ok(()));
+        assert_eq!(result.third_party_load_warnings, vec![image.to_owned()]);
+    }
+
+    /// #15 review P2/P3: a healthy page whose URL ends at the job URL again (A -> B -> A
+    /// redirects, or `history.replaceState` back to the job URL) with one dead third-party image.
+    #[test]
+    fn healthy_page_back_at_the_job_url_keeps_third_party_warnings() {
+        let image = "http://127.0.0.1:8799/tracker.png";
+        for job in [
+            "http://127.0.0.1:8765/back",
+            "http://127.0.0.1:8765/rewrite",
+            "http://127.0.0.1:8765/spa-start",
+        ] {
+            let (outcome, result) = check_job(job, job, top_document::Shown::Page, &[image]);
+            assert_eq!(outcome, Ok(()), "{job}");
+            assert_eq!(result.third_party_load_warnings, vec![image.to_owned()]);
+        }
+    }
+
+    /// #10 live cases start-ok and third: the document loads (start-ok after a cross-origin
+    /// redirect) and a third-party image fails.
+    #[test]
+    fn loaded_document_with_a_failed_third_party_image_stays_ok() {
+        let image = "http://127.0.0.1:8799/x.png";
+        let (outcome, result) = check_job(
+            "http://127.0.0.1:8765/start-ok",
+            "http://127.0.0.1:8766/landing-third",
+            top_document::Shown::Page,
+            &[image],
+        );
+        assert_eq!(outcome, Ok(()));
+        assert_eq!(result.third_party_load_warnings, vec![image.to_owned()]);
+        let (outcome, _) = check(&["http://127.0.0.1:8766/reset.png"]);
+        assert_eq!(outcome, Ok(()));
     }
 
     #[test]
