@@ -213,8 +213,8 @@ impl EventLoopWaker for Waker {
 struct Delegate {
     load_complete: Cell<bool>,
     /// How many new top-level documents Servo started in this WebView (`LoadStatus::Started`:
-    /// a fetched page, a `javascript:` or `about:blank` result; not Servo's error page or a
-    /// `file:` page, an iframe's document, a 204 or download that leaves the page, or
+    /// a fetched page, `file:` included, a `javascript:` or `about:blank` result; not Servo's
+    /// error page, an iframe's document, a 204 or download that leaves the page, or
     /// `document.open()`). Only differences are read, so `reset` leaves it alone.
     documents_started: Cell<u64>,
     /// `reuse` mode: the job's load until its document is the top-level one (see `job_load`).
@@ -226,11 +226,15 @@ struct Delegate {
 impl Delegate {
     /// `reuse` mode: one delegate serves many jobs, so per-job state is cleared before each load,
     /// and the previous page is kept from the job (see `job_load`) until `target` is shown.
-    fn reset(&self, target: Url) {
+    /// Returns the barrier document to load first.
+    fn reset(&self, target: Url) -> Url {
         self.load_complete.set(false);
         *self.crashed.borrow_mut() = None;
         self.console_errors.borrow_mut().clear();
-        *self.claim.borrow_mut() = Some(Claim::new(target));
+        let barrier = Url::parse(&format!("data:text/html,{}", new_tag()))
+            .expect("a data: URL with an alphanumeric body parses");
+        *self.claim.borrow_mut() = Some(Claim::new(target, barrier.clone()));
+        barrier
     }
 
     /// Whether load status and console messages belong to the job (see `Claim`).
@@ -611,8 +615,8 @@ impl Engine {
             view.context
                 .make_current()
                 .map_err(|e| format!("make_current: {e:?}"))?;
-            view.delegate.reset(url.clone());
-            view.webview.load(url);
+            let barrier = view.delegate.reset(url);
+            view.webview.load(barrier);
             return Ok((
                 view.context.clone(),
                 view.webview.clone(),
@@ -641,10 +645,11 @@ impl Engine {
         Ok((context, webview, delegate))
     }
 
-    /// `reuse` mode: waits until the job's own document is the top-level one (see `job_load`),
-    /// re-issuing the load while Servo has not requested it: Servo drops a load while the WebView
-    /// has a navigation pending, and a load issued while the job's own one is pending is dropped
-    /// the same way, so re-issuing never starts a second one. A fresh WebView holds no claim.
+    /// `reuse` mode: waits until the barrier and then the job's own document is the top-level one
+    /// (see `job_load`), re-issuing each load while Servo has not taken it: Servo drops a load
+    /// while the WebView has a navigation pending, and a load issued while the same one is
+    /// pending is dropped the same way, so re-issuing never starts a second one. The wait is
+    /// bounded by the job's deadline. A fresh WebView holds no claim.
     fn await_job_document(
         &self,
         webview: &WebView,
@@ -653,29 +658,36 @@ impl Engine {
         deadline: Instant,
     ) -> Result<(), (&'static str, String)> {
         loop {
-            let phase = delegate.claim.borrow().as_ref().map(Claim::phase);
-            let next = (Instant::now() + RELOAD_POLL).min(deadline);
-            match phase {
+            let (phase, barrier) = match delegate.claim.borrow().as_ref() {
                 None => return Ok(()),
-                Some(Phase::Waiting) if Instant::now() >= deadline => {
-                    return Err((
-                        "timeout",
-                        "load: timed out: Servo never started this job's load; the previous job's page kept a navigation pending".into(),
-                    ));
-                }
-                Some(Phase::Requested | Phase::Done) if Instant::now() >= deadline => {
-                    return Err((
-                        "timeout",
-                        "load: timed out: this job's document was requested but never shown (no new top-level document became active)".into(),
-                    ));
-                }
-                Some(Phase::Waiting) => webview.load(url.clone()),
-                Some(Phase::Requested | Phase::Done) => {}
+                Some(claim) => (claim.phase(), claim.barrier().cloned()),
+            };
+            if Instant::now() >= deadline {
+                let why = match phase {
+                    Phase::Clearing => {
+                        "the previous job's page kept a navigation pending, so it was never replaced"
+                    }
+                    Phase::Waiting => "Servo never requested this job's document",
+                    Phase::Requested | Phase::Done => {
+                        "this job's document was requested but never shown (no new top-level document became active)"
+                    }
+                };
+                return Err(("timeout", format!("load: timed out: {why}")));
             }
-            let shown = self.spin_until(delegate, next, || {
-                delegate.claim.borrow().is_none().then_some(())
+            match (&phase, barrier) {
+                (Phase::Clearing, Some(barrier)) => webview.load(barrier),
+                (Phase::Waiting, _) => {
+                    webview.load(url.clone());
+                    delegate.update_claim(Claim::note_issued);
+                }
+                _ => {}
+            }
+            let next = (Instant::now() + RELOAD_POLL).min(deadline);
+            let moved = self.spin_until(delegate, next, || {
+                let now = delegate.claim.borrow().as_ref().map(Claim::phase);
+                (now.as_ref() != Some(&phase)).then_some(())
             });
-            if let Wait::Crashed(reason) = shown {
+            if let Wait::Crashed(reason) = moved {
                 return Err(("crash", format!("load: page crashed: {reason}")));
             }
         }

@@ -2,24 +2,32 @@
 //!
 //! One WebView serves many jobs, and `WebView::load` is not a clean start in Servo 0.8.0: the
 //! constellation drops the embedder's load without telling it while the WebView already has a
-//! navigation pending (one the previous job's page asked for, e.g. a late `location.replace`),
-//! and the previous page keeps running script, so it can ask for more navigations, set the ready
-//! marker and answer the job's scripts until the job's own document replaces it.
+//! navigation pending (one the previous job's page asked for, e.g. a late `location.replace` or a
+//! form post), and the previous page keeps running script until it is replaced, so it can ask
+//! for more navigations, push history entries with any same-origin URL, commit iframes and set
+//! the ready marker. Matching the job's URL cannot tell those apart from the job's document: the
+//! previous page can post to, push or navigate to that very URL.
 //!
-//! A [`Claim`] tracks the job's load from `WebView::load` until its document is the top-level one.
-//! While a claim is held the embedder denies every navigation request (they can only come from
-//! the previous page: the job's own document asks only once it has committed, see `note_history`),
-//! ignores the previous page's load status and console messages, and re-issues the load until
-//! Servo requests the job's document. The claim ends at the first history change after that
-//! request that shows the job's document: one whose current entry is the job's URL, or any one
-//! once the job's document has started. The caller waits for that, bounded by the job's timeout.
+//! So a [`Claim`] first clears the WebView: it loads a `data:` document whose URL is new for each
+//! job (the barrier) and waits until the session history shows it. Servo accepts that load only
+//! once no navigation is pending, and making it active replaces the previous page, so from then
+//! on nothing the previous job caused can request, start or show a top-level document. Only then
+//! is the job's URL loaded: the claim ends once Servo requested it after the barrier and its
+//! document is shown (the history's current entry is the job's URL, or it started and a history
+//! change followed). While a claim is held the embedder denies every navigation request, ignores
+//! load status and console messages until the job's document starts, and re-issues the pending
+//! load while Servo has not taken it. The caller waits for that, bounded by the job's timeout.
 
 use url::Url;
 
 /// The state of one job's load on a reused WebView.
 #[derive(Debug)]
 pub struct Claim {
+    /// The barrier document, until the history shows it.
+    barrier: Option<Url>,
     target: Url,
+    /// Whether Servo fetches the job's document (not `about:`): only then is it requested.
+    fetches: bool,
     requested: bool,
     started: bool,
     committed: bool,
@@ -29,7 +37,9 @@ pub struct Claim {
 /// Where a claimed load is, for the caller's wait and its timeout message.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// Servo has not requested the job's document yet: re-issue the load.
+    /// The barrier is not shown yet: (re-)issue its load.
+    Clearing,
+    /// Servo has not requested the job's document yet: (re-)issue the job's load.
     Waiting,
     /// The job's document was requested but is not shown yet.
     Requested,
@@ -38,10 +48,13 @@ pub enum Phase {
 }
 
 impl Claim {
-    pub fn new(target: Url) -> Self {
+    /// `barrier` must be a URL no page can know (see the module doc).
+    pub fn new(target: Url, barrier: Url) -> Self {
         Self {
-            target,
+            barrier: Some(barrier),
+            fetches: target.scheme() != "about",
             requested: false,
+            target,
             started: false,
             committed: false,
             shown_target: false,
@@ -49,20 +62,40 @@ impl Claim {
     }
 
     pub fn phase(&self) -> Phase {
+        if self.barrier.is_some() {
+            return Phase::Clearing;
+        }
         let shown = self.shown_target || (self.started && self.committed);
         match (self.requested, shown) {
-            (_, true) => Phase::Done,
+            (true, true) => Phase::Done,
             (true, false) => Phase::Requested,
-            (false, false) => Phase::Waiting,
+            (false, _) => Phase::Waiting,
+        }
+    }
+
+    /// The load to (re-)issue while `phase` is `Clearing`.
+    pub fn barrier(&self) -> Option<&Url> {
+        self.barrier.as_ref()
+    }
+
+    /// The caller issued the job's load. Servo makes an `about:` document without a fetch, so it
+    /// never reports a request for one: once the barrier is shown nothing is pending and the load
+    /// is taken, so it counts as requested here.
+    pub fn note_issued(&mut self) {
+        if self.barrier.is_none() && !self.fetches {
+            self.requested = true;
         }
     }
 
     /// A top-level document request (`load_web_resource` with `is_for_main_frame`). Returns
-    /// whether it is the job's own document, seen for the first time: the caller then drops the
-    /// per-job state the previous page may have set. Every other request is the previous page's
-    /// (one it was allowed before the claim, or an iframe of it) and is ignored.
+    /// whether it is the job's own document, seen for the first time. Before the barrier is shown
+    /// every request is the previous page's (or the barrier's), whatever its URL.
     pub fn note_request(&mut self, url: &Url, is_redirect: bool) -> bool {
-        if self.requested || is_redirect || !same_document(url, &self.target) {
+        if self.barrier.is_some()
+            || self.requested
+            || is_redirect
+            || !same_document(url, &self.target)
+        {
             return false;
         }
         self.requested = true;
@@ -70,26 +103,32 @@ impl Claim {
     }
 
     /// A new top-level document started (`LoadStatus::Started`). Returns whether it is the job's:
-    /// Servo started no top-level document between the job's request and its document, since the
-    /// previous page's navigations are denied and the one Servo already had pending was the
-    /// reason the job's earlier loads were dropped. Load status and console messages count from
-    /// here.
+    /// after the barrier and the job's request, only the job's load starts a top-level document
+    /// (the barrier has no script and the previous page is gone). Load status and console
+    /// messages count from here. An `about:` job's own start can not be told from the barrier's
+    /// (which may come after the job's load is issued), so it ends with its history entry only.
     pub fn note_started(&mut self) -> bool {
-        if !self.requested || self.started {
+        if self.barrier.is_some() || !self.fetches || !self.requested || self.started {
             return false;
         }
         self.started = true;
         true
     }
 
-    /// The WebView's session history changed, with `current` its current entry. Servo sends
-    /// this after it makes a document active: the job's, but also an iframe of the previous page
-    /// (its entry has the previous page's URL), so it counts only after the job's request.
+    /// The WebView's session history changed, with `current` its current entry. Servo sends this
+    /// after it makes a document active, and for a pushed entry or an iframe commit too.
     ///
-    /// Servo's own error page and a `file:` page never report `Started` (observed with 0.8.0),
-    /// so the job's document is shown once the current entry is the job's URL (an error page
-    /// keeps the URL Servo was asked to load), or once it started and any change followed.
+    /// Servo's own error page (a missing `file:` page's too) reports no `Started` (observed with
+    /// 0.8.0), so the job's document is also shown once the current entry is the job's URL
+    /// (an error page keeps the URL Servo was asked to load). Once the barrier is shown, the
+    /// job's load is the only thing that can change the history.
     pub fn note_history(&mut self, current: Option<&Url>) {
+        if let Some(barrier) = &self.barrier {
+            if current == Some(barrier) {
+                self.barrier = None;
+            }
+            return;
+        }
         if !self.requested {
             return;
         }
@@ -132,8 +171,17 @@ mod tests {
         Url::parse(text).unwrap()
     }
 
+    const BARRIER: &str = "data:text/html,barrier-1";
+
+    /// A claim for `target` whose barrier is already shown.
+    fn cleared(target: &str) -> Claim {
+        let mut claim = Claim::new(url(target), url(BARRIER));
+        claim.note_history(Some(&url(BARRIER)));
+        claim
+    }
+
     fn claim() -> Claim {
-        Claim::new(url("http://example.test/second#top"))
+        cleared("http://example.test/second#top")
     }
 
     #[test]
@@ -163,8 +211,8 @@ mod tests {
 
     #[test]
     fn job_url_shown_without_start_ends_the_claim() {
-        // #15 round 7: Servo's error page (and a `file:` page) reports no `Started`; its entry
-        // keeps the job's URL, after an HSTS upgrade too.
+        // #15 round 7: Servo's error page reports no `Started`; its entry keeps the job's URL,
+        // after an HSTS upgrade too.
         let mut claim = claim();
         claim.note_request(&url("https://example.test/second"), false);
         claim.note_history(Some(&url("https://example.test/second")));
@@ -173,26 +221,61 @@ mod tests {
     }
 
     #[test]
-    fn previous_page_iframe_commit_does_not_end_the_claim() {
-        // An iframe of the previous page commits while the job's document is in flight: the
-        // entry has the previous page's URL and nothing started.
-        let mut claim = claim();
-        claim.note_request(&url("http://example.test/second"), false);
-        claim.note_history(Some(&url("http://example.test/first")));
-        claim.note_history(None);
-        assert_eq!(claim.phase(), Phase::Requested);
+    fn previous_page_cannot_end_the_claim_before_the_barrier_is_shown() {
+        // #15 round 8 (P1): the previous page posts to the job's URL, pushes it or moves to its
+        // fragment, commits an iframe, or runs a late `location.replace`. All of it lands before
+        // the barrier: none of it is the job's document, whatever the URL.
+        let mut claim = Claim::new(url("http://example.test/same#new"), url(BARRIER));
+        assert_eq!(claim.phase(), Phase::Clearing);
+        assert!(!claim.note_request(&url("http://example.test/same"), false));
+        assert!(!claim.note_started());
+        claim.note_history(Some(&url("http://example.test/same#old")));
+        claim.note_history(Some(&url("http://example.test/same")));
+        claim.note_history(Some(&url("data:text/html,barrier-0")));
+        assert_eq!(claim.phase(), Phase::Clearing);
+        assert!(!claim.counts_page_events());
+        claim.note_history(Some(&url(BARRIER)));
+        assert_eq!(claim.phase(), Phase::Waiting);
+        assert!(claim.note_request(&url("http://example.test/same"), false));
+        claim.note_history(Some(&url("http://example.test/same#new")));
+        assert_eq!(claim.phase(), Phase::Done);
     }
 
     #[test]
-    fn previous_page_documents_do_not_count() {
-        // #15 round 7 (P1): the previous job's page ran `location.replace("/last")`, allowed
-        // before the claim; it is requested, starts and commits while the job's load waits.
-        let mut claim = claim();
-        assert!(!claim.note_request(&url("http://example.test/last"), false));
-        assert!(!claim.note_started());
-        claim.note_history(Some(&url("http://example.test/second")));
+    fn about_blank_needs_no_request() {
+        // #15 round 8 (P2): Servo makes `about:blank` without a fetch.
+        let mut claim = Claim::new(url("about:blank"), url(BARRIER));
+        claim.note_issued();
+        claim.note_history(Some(&url("about:blank")));
+        assert_eq!(claim.phase(), Phase::Clearing);
+        claim.note_history(Some(&url(BARRIER)));
         assert_eq!(claim.phase(), Phase::Waiting);
-        assert!(!claim.counts_page_events());
+        claim.note_issued();
+        assert_eq!(claim.phase(), Phase::Requested);
+        // The barrier's own start, reported after the job's load was issued.
+        assert!(!claim.note_started());
+        assert_eq!(claim.phase(), Phase::Requested);
+        claim.note_history(Some(&url("about:blank")));
+        assert_eq!(claim.phase(), Phase::Done);
+    }
+
+    #[test]
+    fn a_fetched_job_is_not_requested_by_issuing_it() {
+        let mut claim = claim();
+        claim.note_issued();
+        assert_eq!(claim.phase(), Phase::Waiting);
+    }
+
+    #[test]
+    fn barrier_change_alone_does_not_show_the_job() {
+        // The barrier's own history change ends the clearing only; the job's document still has
+        // to be requested and shown.
+        let mut claim = claim();
+        claim.note_history(Some(&url(BARRIER)));
+        assert_eq!(claim.phase(), Phase::Waiting);
+        claim.note_request(&url("http://example.test/second"), false);
+        claim.note_history(Some(&url(BARRIER)));
+        assert_eq!(claim.phase(), Phase::Requested);
     }
 
     #[test]

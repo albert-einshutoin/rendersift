@@ -89,9 +89,10 @@ pub enum Identity {
 /// again after the capture. Servo reports `Started` for a new top-level document its loaders
 /// initialize (a fetched page, a `javascript:` URL result, `about:blank`) before that document
 /// runs any script, so such a document shown after the check moved the count unless it started
-/// before the check. Servo's error page and a `file:` page report no `Started` (observed with
-/// 0.8.0); they run no script that could keep the mark, so they show up as a missing mark. Servo drops a `Started` that directly follows another one (`WebView` keeps a status only
-/// if it changed), so a document replaced before it reached `HeadParsed` hides the next one's
+/// before the check. Servo's error page (a missing `file:` page included) reports no `Started`
+/// (observed with 0.8.0); it runs no script that could keep the mark, so it shows up as a
+/// missing mark. Servo drops a `Started` that directly follows another one (`WebView` keeps a
+/// status only if it changed), so a document replaced before it reached `HeadParsed` hides the next one's
 /// start; that shows up as a missing mark. The mark is new per check, so a document from earlier
 /// in the job (back in history) does not carry it.
 pub fn identity(started_at_check: u64, started_now: u64, mark: Option<bool>) -> Identity {
