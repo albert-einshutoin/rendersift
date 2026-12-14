@@ -59,7 +59,8 @@ pub fn probe(tag: &str) -> String {
 }
 
 /// Evaluated after a capture: whether the document [`probe`] marked with `tag` still carries the
-/// mark. Page script can delete the mark, so only its presence is an answer; see [`identity`].
+/// mark. Page script can delete the mark, and can copy it to the next page it loads (the key is
+/// an own property of `document`), so the mark alone proves nothing; see [`identity`].
 pub fn still_shown(tag: &str) -> String {
     format!("document[{tag:?}] === true")
 }
@@ -67,33 +68,43 @@ pub fn still_shown(tag: &str) -> String {
 /// Whether a capture shows the document checked before it.
 #[derive(Debug, PartialEq)]
 pub enum Identity {
-    /// The checked document: it still carries the mark.
+    /// It still carries the mark, and no top-level document was requested since the check.
     Same,
-    /// The mark is gone and Servo changed the load status since the check, as every new
-    /// top-level document does: the capture may show a new document.
+    /// The mark is gone and a top-level document was requested since the check: a navigation
+    /// may have committed during the capture.
     Changed,
-    /// The mark could not be read but the load status did not change, so no new document was
-    /// shown; the text says why. Treated as the same document: page script can delete the mark,
-    /// and only Servo changes the load status.
+    /// It carries the mark, but a top-level document was requested since the check: either the
+    /// next page copied the mark, or the checked page stayed (an iframe navigated itself, which
+    /// Servo reports as a top-level request, or the response was a 204 or a download).
+    Requested,
+    /// The mark is gone or unreadable and no top-level document was requested since the check;
+    /// the text says why. Page script on the checked document can do that (delete the mark,
+    /// `document.open()`), and so can a navigation requested before the check that committed
+    /// after it, so the caller checks the shown document again.
     Unconfirmed(String),
 }
 
 /// Decides [`Identity`] from [`still_shown`]'s answer (`None` when the eval gave none) and the
-/// embedder's count of load status changes, read at the check and again after the capture.
-/// The mark is random per job, so a new document cannot carry it: a present mark is `Same` even
-/// when the page changed its own load status (`window.stop()`, a new `<body>`). A missing mark
-/// is `Changed` only when the load status moved, so a page that deletes the mark gets a warning,
-/// not a retake.
-pub fn identity(changes_at_check: u64, changes_now: u64, mark: Option<bool>) -> Identity {
-    match mark {
-        Some(true) => Identity::Same,
-        _ if changes_now != changes_at_check => Identity::Changed,
-        Some(false) => Identity::Unconfirmed(
-            "the settled capture's document lost the check's mark, but the load status did not change"
+/// embedder's count of top-level document requests, read before the check and again after the
+/// capture. Every top-level document that needs a fetch, Servo's error page included (it
+/// replaces a document whose fetch failed), is requested first, and Servo waits for the
+/// embedder to answer that request before it fetches, so a document shown after the check moved
+/// the count unless its request came before the check. Page script cannot request a top-level
+/// document without navigating. The mark is new per check, so a document from earlier in the job
+/// (back in history) does not carry it.
+pub fn identity(requests_at_check: u64, requests_now: u64, mark: Option<bool>) -> Identity {
+    let requested = requests_now != requests_at_check;
+    match (mark, requested) {
+        (Some(true), false) => Identity::Same,
+        (Some(true), true) => Identity::Requested,
+        (_, true) => Identity::Changed,
+        (Some(false), false) => Identity::Unconfirmed(
+            "could not confirm the settled capture shows the checked document: the check's mark is gone, and no top-level document was requested since the check"
                 .into(),
         ),
-        None => Identity::Unconfirmed(
-            "could not confirm the settled capture shows the checked document".into(),
+        (None, false) => Identity::Unconfirmed(
+            "could not confirm the settled capture shows the checked document: the check's mark could not be read, and no top-level document was requested since the check"
+                .into(),
         ),
     }
 }
@@ -307,31 +318,33 @@ mod tests {
     }
 
     #[test]
-    fn mark_removed_by_the_page_without_a_new_document_is_unconfirmed() {
-        // The #15 verifier's page: its `Document.prototype.domain` getter deletes the mark.
+    fn mark_lost_on_the_same_document_is_unconfirmed() {
+        // #15 review: the page deletes the mark, and may also `document.open()` / `write()` /
+        // `close()` itself; neither requests a top-level document.
         assert!(matches!(
             identity(3, 3, Some(false)),
             Identity::Unconfirmed(_)
         ));
-    }
-
-    #[test]
-    fn unreadable_mark_without_a_new_document_is_unconfirmed() {
         assert!(matches!(identity(3, 3, None), Identity::Unconfirmed(_)));
     }
 
     #[test]
     fn new_document_after_the_check_is_a_change() {
         // A navigation that committed during the capture: the new document has no mark.
-        assert_eq!(identity(3, 5, Some(false)), Identity::Changed);
+        assert_eq!(identity(3, 4, Some(false)), Identity::Changed);
         // ... or one whose script makes the mark check fail.
         assert_eq!(identity(3, 5, None), Identity::Changed);
     }
 
     #[test]
-    fn marked_document_is_the_same_even_if_its_load_status_moved() {
+    fn marked_document_with_no_request_since_the_check_is_the_same() {
         assert_eq!(identity(3, 3, Some(true)), Identity::Same);
-        // The checked page finished loading, or stopped it, during the capture.
-        assert_eq!(identity(3, 4, Some(true)), Identity::Same);
+    }
+
+    #[test]
+    fn mark_carried_to_a_requested_document_is_not_the_same() {
+        // #15 review (P3): the checked page passes the mark's key to the next page it loads,
+        // which sets it again.
+        assert_eq!(identity(3, 4, Some(true)), Identity::Requested);
     }
 }

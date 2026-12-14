@@ -48,8 +48,8 @@ use serde::{Deserialize, Serialize};
 use servo::profile_traits::mem::MemoryReportResult;
 use servo::{
     ConsoleLogLevel, EventLoopWaker, JSValue, JavaScriptEvaluationError, LoadStatus, Preferences,
-    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebView,
-    WebViewBuilder, WebViewDelegate,
+    RenderingContext, RgbaImage, Servo, ServoBuilder, SoftwareRenderingContext, WebResourceLoad,
+    WebView, WebViewBuilder, WebViewDelegate,
 };
 use servo_base::generic_channel::GenericCallback;
 use url::{Origin, Url};
@@ -208,12 +208,11 @@ impl EventLoopWaker for Waker {
 #[derive(Default)]
 struct Delegate {
     load_complete: Cell<bool>,
-    /// How many times Servo changed this WebView's load status. A new top-level document always
-    /// moves it (Servo's error page sends no `Started`, only `HeadParsed` and `Complete`); page
-    /// script can move it only by changing its own load (`window.stop()`, a new `<body>`).
-    /// Servo reports a status only when it differs from the last one (`WebView::set_load_status`).
-    /// Only differences are read, so `reset` leaves it alone.
-    load_status_changes: Cell<u64>,
+    /// How many top-level document requests Servo reported for this WebView (`load_web_resource`
+    /// with `is_for_main_frame`: destination `document`, so a top-level navigation, each of its
+    /// redirect hops, and an iframe's navigation of itself; not an iframe's first load, a
+    /// subresource or `document.open()`). Only differences are read, so `reset` leaves it alone.
+    document_requests: Cell<u64>,
     crashed: RefCell<Option<String>>,
     console_errors: RefCell<Vec<String>>,
 }
@@ -232,10 +231,14 @@ impl WebViewDelegate for Delegate {
         webview.paint();
     }
     fn notify_load_status_changed(&self, _webview: WebView, status: LoadStatus) {
-        self.load_status_changes
-            .set(self.load_status_changes.get() + 1);
         if matches!(status, LoadStatus::Complete) {
             self.load_complete.set(true);
+        }
+    }
+    /// Only counts: dropping `load` lets the request continue unchanged.
+    fn load_web_resource(&self, _webview: WebView, load: WebResourceLoad) {
+        if load.request().is_for_main_frame {
+            self.document_requests.set(self.document_requests.get() + 1);
         }
     }
     fn notify_crashed(&self, _webview: WebView, reason: String, _backtrace: Option<String>) {
@@ -589,13 +592,15 @@ impl Engine {
     ///
     /// The document check runs before any caller script (`stabilize_js`, `probe_js`) touches the
     /// document. With a settled capture it marks the document first and, after the screenshot,
-    /// asks whether the mark is still there and whether Servo changed the load status since
-    /// (`top_document::identity`). If the mark is gone and the load status moved, a new document
-    /// may be shown: it checks that document and retakes the screenshot (at most `MAX_CAPTURES`
-    /// in all), so the status describes the document in the saved PNG. A missing mark with no
-    /// load status change only adds a warning: page script can delete the mark. A native-only
-    /// capture is checked right after its screenshot, unconfirmed: retaking it would change the
-    /// cold-render timing the native capture measures.
+    /// asks whether the mark is still there and whether a top-level document was requested since
+    /// (`top_document::identity`). After a request a new document may be shown: it checks the
+    /// shown document and retakes the screenshot (at most `MAX_CAPTURES` in all), so the status
+    /// describes the document in the saved PNG. A missing mark with no request is checked again
+    /// without a retake: page script can delete the mark, and the capture is retaken only if the
+    /// shown document is Servo's error page. Otherwise the PNG is kept with a warning that its
+    /// document could not be confirmed. A native-only capture is checked right after its
+    /// screenshot, unconfirmed: retaking it would change the cold-render timing the native
+    /// capture measures.
     fn capture(
         &self,
         job: &Job,
@@ -605,7 +610,6 @@ impl Engine {
         deadline: Instant,
         result: &mut JobResult,
     ) -> Result<top_document::Shown, (&'static str, String)> {
-        let tag = new_tag();
         if let Some(out_native) = &job.out_native {
             let image = unwrap_wait(
                 self.screenshot(webview, delegate, deadline),
@@ -628,7 +632,7 @@ impl Engine {
         }
 
         let Some(out_settled) = &job.out_settled else {
-            let shown = self.top_document(job, webview, delegate, &tag)?;
+            let shown = self.top_document(job, webview, delegate, &new_tag())?;
             result.page_errors = self.page_errors(webview, delegate, deadline);
             return Ok(shown);
         };
@@ -645,7 +649,8 @@ impl Engine {
             let _ = self.spin_until(delegate, next, || None::<()>);
         }
         result.t_marker_ms = Some(ms(start.elapsed()));
-        let mut changes = delegate.load_status_changes.get();
+        let mut requests = delegate.document_requests.get();
+        let mut tag = new_tag();
         let mut shown = self.top_document(job, webview, delegate, &tag)?;
         if let Some(script) = &job.stabilize_js {
             result.stabilize_error = match self.eval(webview, delegate, deadline, script) {
@@ -666,17 +671,12 @@ impl Engine {
                 "settled screenshot",
             )?
             .map_err(|e| ("error", format!("settled screenshot failed: {e}")))?;
-            // Current here: a document that replaced the checked one sent its load status before
-            // it ran this eval, straight into the embedder channel (single-process Servo calls the
-            // script-to-embedder callback in place), and `spin_event_loop` handles every pending
-            // embedder message in the spin that delivers the eval's reply.
+            // Current here: Servo sends a top-level request to the embedder and waits for the
+            // answer before it fetches, so a document requested after the check was counted
+            // before it could be shown, and this eval's reply comes after it is shown.
             let mark = self.still_shown(job, webview, delegate, &tag)?;
-            match top_document::identity(changes, delegate.load_status_changes.get(), mark) {
+            match top_document::identity(requests, delegate.document_requests.get(), mark) {
                 Identity::Same => break image,
-                Identity::Unconfirmed(why) => {
-                    result.document_check_warnings.push(why);
-                    break image;
-                }
                 Identity::Changed if captures >= MAX_CAPTURES => {
                     return Err((
                         "error",
@@ -685,12 +685,41 @@ impl Engine {
                         ),
                     ));
                 }
-                // A navigation committed during the capture: check the new document, retake.
-                Identity::Changed => {
-                    changes = delegate.load_status_changes.get();
-                    shown = self.top_document(job, webview, delegate, &tag)?;
+                // The shown document runs page script (Servo's error page runs none, so it
+                // cannot carry the mark): after the last capture it is kept, with a warning.
+                Identity::Requested if captures >= MAX_CAPTURES => {
+                    result.document_check_warnings.push(format!(
+                        "could not confirm the settled capture shows the checked document: a top-level document was requested during each of {captures} settled captures"
+                    ));
+                    break image;
+                }
+                Identity::Changed | Identity::Requested => {}
+                // Page script on the checked document, or a navigation requested before the
+                // check: only the second can show Servo's error page, which the check reads
+                // without page script interfering. Retake only for that.
+                Identity::Unconfirmed(why) => {
+                    let (at, now_tag) = (delegate.document_requests.get(), new_tag());
+                    let now = self.top_document(job, webview, delegate, &now_tag)?;
+                    if !matches!(now, top_document::Shown::ErrorPage(_)) {
+                        result.document_check_warnings.push(why);
+                        break image;
+                    }
+                    if captures >= MAX_CAPTURES {
+                        return Err((
+                            "error",
+                            format!(
+                                "the top-level document changed during each of {captures} settled captures"
+                            ),
+                        ));
+                    }
+                    (requests, tag, shown) = (at, now_tag, now);
+                    continue;
                 }
             }
+            // A document may have replaced the checked one: check what is shown now, retake.
+            requests = delegate.document_requests.get();
+            tag = new_tag();
+            shown = self.top_document(job, webview, delegate, &tag)?;
         };
         image
             .save(out_settled)
@@ -722,8 +751,9 @@ impl Engine {
     }
 }
 
-/// A name, new per job, that `top_document` marks the checked document with.
-/// Random, so a document that replaced the checked one cannot carry the mark by guessing it.
+/// A name, new per check, that `top_document` marks the checked document with. Random, so a
+/// document cannot carry the mark by guessing it; new per check, so a document checked earlier
+/// in the job does not carry the current one.
 fn new_tag() -> String {
     use std::hash::{BuildHasher, Hasher};
     static NEXT: AtomicU64 = AtomicU64::new(0);
