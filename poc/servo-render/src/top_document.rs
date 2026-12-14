@@ -68,42 +68,44 @@ pub fn still_shown(tag: &str) -> String {
 /// Whether a capture shows the document checked before it.
 #[derive(Debug, PartialEq)]
 pub enum Identity {
-    /// It still carries the mark, and no top-level document was requested since the check.
+    /// It still carries the mark, and no new top-level document started since the check.
     Same,
-    /// The mark is gone and a top-level document was requested since the check: a navigation
+    /// The mark is gone and a new top-level document started since the check: a navigation
     /// may have committed during the capture.
     Changed,
-    /// It carries the mark, but a top-level document was requested since the check: either the
-    /// next page copied the mark, or the checked page stayed (an iframe navigated itself, which
-    /// Servo reports as a top-level request, or the response was a 204 or a download).
-    Requested,
-    /// The mark is gone or unreadable and no top-level document was requested since the check;
+    /// It carries the mark, but a new top-level document started since the check: either that
+    /// document copied the mark (page script can read its key), or it was not shown yet.
+    Started,
+    /// The mark is gone or unreadable and no new top-level document started since the check;
     /// the text says why. Page script on the checked document can do that (delete the mark,
-    /// `document.open()`), and so can a navigation requested before the check that committed
-    /// after it, so the caller checks the shown document again.
+    /// `document.open()`, an iframe or a 204 navigation, none of which starts a top-level
+    /// document), and so can a document that reports no start (Servo's error page) or started
+    /// before the check and became active after it, so the caller checks the shown document again.
     Unconfirmed(String),
 }
 
 /// Decides [`Identity`] from [`still_shown`]'s answer (`None` when the eval gave none) and the
-/// embedder's count of top-level document requests, read before the check and again after the
-/// capture. Every top-level document that needs a fetch, Servo's error page included (it
-/// replaces a document whose fetch failed), is requested first, and Servo waits for the
-/// embedder to answer that request before it fetches, so a document shown after the check moved
-/// the count unless its request came before the check. Page script cannot request a top-level
-/// document without navigating. The mark is new per check, so a document from earlier in the job
-/// (back in history) does not carry it.
-pub fn identity(requests_at_check: u64, requests_now: u64, mark: Option<bool>) -> Identity {
-    let requested = requests_now != requests_at_check;
-    match (mark, requested) {
+/// embedder's count of new top-level documents (`LoadStatus::Started`), read before the check and
+/// again after the capture. Servo reports `Started` for a new top-level document its loaders
+/// initialize (a fetched page, a `javascript:` URL result, `about:blank`) before that document
+/// runs any script, so such a document shown after the check moved the count unless it started
+/// before the check. Servo's error page and a `file:` page report no `Started` (observed with
+/// 0.8.0); they run no script that could keep the mark, so they show up as a missing mark. Servo drops a `Started` that directly follows another one (`WebView` keeps a status only
+/// if it changed), so a document replaced before it reached `HeadParsed` hides the next one's
+/// start; that shows up as a missing mark. The mark is new per check, so a document from earlier
+/// in the job (back in history) does not carry it.
+pub fn identity(started_at_check: u64, started_now: u64, mark: Option<bool>) -> Identity {
+    let started = started_now != started_at_check;
+    match (mark, started) {
         (Some(true), false) => Identity::Same,
-        (Some(true), true) => Identity::Requested,
+        (Some(true), true) => Identity::Started,
         (_, true) => Identity::Changed,
         (Some(false), false) => Identity::Unconfirmed(
-            "could not confirm the settled capture shows the checked document: the check's mark is gone, and no top-level document was requested since the check"
+            "could not confirm the settled capture shows the checked document: the check's mark is gone, and no new top-level document started since the check"
                 .into(),
         ),
         (None, false) => Identity::Unconfirmed(
-            "could not confirm the settled capture shows the checked document: the check's mark could not be read, and no top-level document was requested since the check"
+            "could not confirm the settled capture shows the checked document: the check's mark could not be read, and no new top-level document started since the check"
                 .into(),
         ),
     }
@@ -320,7 +322,8 @@ mod tests {
     #[test]
     fn mark_lost_on_the_same_document_is_unconfirmed() {
         // #15 review: the page deletes the mark, and may also `document.open()` / `write()` /
-        // `close()` itself; neither requests a top-level document.
+        // `close()` itself, or (round 7, P2) navigate an iframe or to a 204; none of them starts
+        // a top-level document.
         assert!(matches!(
             identity(3, 3, Some(false)),
             Identity::Unconfirmed(_)
@@ -337,14 +340,14 @@ mod tests {
     }
 
     #[test]
-    fn marked_document_with_no_request_since_the_check_is_the_same() {
+    fn marked_document_with_no_start_since_the_check_is_the_same() {
         assert_eq!(identity(3, 3, Some(true)), Identity::Same);
     }
 
     #[test]
-    fn mark_carried_to_a_requested_document_is_not_the_same() {
+    fn mark_carried_to_a_started_document_is_not_the_same() {
         // #15 review (P3): the checked page passes the mark's key to the next page it loads,
-        // which sets it again.
-        assert_eq!(identity(3, 4, Some(true)), Identity::Requested);
+        // which sets it again; round 7 (P3): also a `javascript:` URL result, which needs no fetch.
+        assert_eq!(identity(3, 4, Some(true)), Identity::Started);
     }
 }
