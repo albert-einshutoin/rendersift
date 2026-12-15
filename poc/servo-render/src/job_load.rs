@@ -164,6 +164,10 @@ impl Claim {
 /// `location.replace` runs a `javascript:` URL as script in the barrier instead of fetching a
 /// document, and the re-issue would run it again; any other scheme is Servo's "Unsupported
 /// scheme" error page (`load_failed`) when loaded directly, so it is rejected the same way here.
+/// One exception: `scheme_fetch` answers `chrome:allowcert` (path exactly `allowcert`, so not
+/// `chrome://allowcert`) with a blank page, so a direct (signal-mode) load is `ok` with a blank
+/// PNG while this rejects it. That is acceptable: it is Servo's internal certificate-exception
+/// URL and has no content a job should render.
 pub fn loads_from_barrier(url: &Url) -> bool {
     matches!(
         url.scheme(),
@@ -359,6 +363,7 @@ mod tests {
             "JavaScript:'<h1>x</h1>'",
             "ftp://a.test/",
             "chrome://allowcert",
+            "chrome:allowcert",
             "mailto:a@a.test",
         ] {
             assert!(!loads_from_barrier(&url(denied)), "{denied}");
