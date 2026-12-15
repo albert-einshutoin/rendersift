@@ -159,6 +159,18 @@ impl Claim {
     }
 }
 
+/// Whether the barrier may navigate to `url`: only the schemes Servo 0.8.0 fetches as a document
+/// (`scheme_fetch`: `http`, `https`, `about`, and the `data`, `blob` and `file` handlers).
+/// `location.replace` runs a `javascript:` URL as script in the barrier instead of fetching a
+/// document, and the re-issue would run it again; any other scheme is Servo's "Unsupported
+/// scheme" error page (`load_failed`) when loaded directly, so it is rejected the same way here.
+pub fn loads_from_barrier(url: &Url) -> bool {
+    matches!(
+        url.scheme(),
+        "http" | "https" | "about" | "data" | "blob" | "file"
+    )
+}
+
 /// Whether a request is for the job's URL. The fragment is not sent, and HSTS may have upgraded
 /// `http` to `https` before Servo asks the embedder (it changes only the scheme).
 fn same_document(request: &Url, target: &Url) -> bool {
@@ -328,5 +340,28 @@ mod tests {
         ));
         let secure = url("https://example.test/a");
         assert!(!same_document(&url("http://example.test/a"), &secure));
+    }
+
+    #[test]
+    fn barrier_navigates_only_to_fetched_schemes() {
+        for ok in [
+            "http://a.test/",
+            "https://a.test/",
+            "about:blank",
+            "data:text/html,x",
+            "blob:http://a.test/0",
+            "file:///tmp/a.html",
+        ] {
+            assert!(loads_from_barrier(&url(ok)), "{ok}");
+        }
+        for denied in [
+            "javascript:void(0)",
+            "JavaScript:'<h1>x</h1>'",
+            "ftp://a.test/",
+            "chrome://allowcert",
+            "mailto:a@a.test",
+        ] {
+            assert!(!loads_from_barrier(&url(denied)), "{denied}");
+        }
     }
 }

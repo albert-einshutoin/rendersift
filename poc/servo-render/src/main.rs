@@ -564,6 +564,17 @@ impl Engine {
             Ok(url) => url,
             Err(e) => return fail(result, "error", format!("bad url: {e}")),
         };
+        // `reuse` mode loads the job's URL from the barrier's script, which must never run one.
+        if self.mode == Teardown::Reuse && !job_load::loads_from_barrier(&url) {
+            return fail(
+                result,
+                "load_failed",
+                format!(
+                    "load: unsupported scheme `{}:`: reuse mode loads only http, https, about, data, blob and file URLs",
+                    url.scheme()
+                ),
+            );
+        }
         net_errors::reset();
         let job_url = url.clone();
         // `_context` outlives the teardown spin below, as before P0.6.
