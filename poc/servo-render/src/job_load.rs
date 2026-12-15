@@ -12,11 +12,17 @@
 //! job (the barrier) and waits until the session history shows it. Servo accepts that load only
 //! once no navigation is pending, and making it active replaces the previous page, so from then
 //! on nothing the previous job caused can request, start or show a top-level document. Only then
-//! is the job's URL loaded: the claim ends once Servo requested it after the barrier and its
-//! document is shown (the history's current entry is the job's URL, or it started and a history
-//! change followed). While a claim is held the embedder denies every navigation request, ignores
-//! load status and console messages until the job's document starts, and re-issues the pending
-//! load while Servo has not taken it. The caller waits for that, bounded by the job's timeout.
+//! is the job's URL loaded, by the barrier replacing itself (`location.replace`, run by the
+//! embedder in the barrier, which has no script of its own): an embedder load always pushes a
+//! history entry, and a barrier entry left behind would be the target of the job page's own
+//! `history.back()`, showing internal text (or, two steps back, the previous job's page) as the
+//! job's result. So the job's page sees the same history as before the barrier existed. The
+//! barrier's navigation to the job's URL is the one navigation request a claim allows. The claim
+//! ends once Servo requested the job's document after the barrier and its document is shown (the
+//! history's current entry is the job's URL, or it started and a history change followed). While
+//! a claim is held the embedder denies every other navigation request, ignores load status and
+//! console messages until the job's document starts, and re-issues the pending load while Servo
+//! has not taken it. The caller waits for that, bounded by the job's timeout.
 
 use url::Url;
 
@@ -39,7 +45,8 @@ pub struct Claim {
 pub enum Phase {
     /// The barrier is not shown yet: (re-)issue its load.
     Clearing,
-    /// Servo has not requested the job's document yet: (re-)issue the job's load.
+    /// Servo has not requested the job's document yet: (re-)issue the job's load from the
+    /// barrier.
     Waiting,
     /// The job's document was requested but is not shown yet.
     Requested,
@@ -138,6 +145,14 @@ impl Claim {
         }
     }
 
+    /// Whether a top-level navigation request may proceed: only the barrier's load of the job's
+    /// URL, issued once the barrier is shown (the previous page is gone by then) and until the
+    /// job's document is shown. An `about:` job counts as requested once issued, so `requested`
+    /// alone can not end it.
+    pub fn allows_navigation(&self, url: &Url) -> bool {
+        self.barrier.is_none() && self.phase() != Phase::Done && same_document(url, &self.target)
+    }
+
     /// Whether load status and console messages are the job's (see `note_started`).
     pub fn counts_page_events(&self) -> bool {
         self.started
@@ -234,8 +249,12 @@ mod tests {
         claim.note_history(Some(&url("data:text/html,barrier-0")));
         assert_eq!(claim.phase(), Phase::Clearing);
         assert!(!claim.counts_page_events());
+        assert!(!claim.allows_navigation(&url("http://example.test/same")));
         claim.note_history(Some(&url(BARRIER)));
         assert_eq!(claim.phase(), Phase::Waiting);
+        // #15 round 9: only the barrier's replacement by the job's URL may navigate.
+        assert!(!claim.allows_navigation(&url("http://example.test/other")));
+        assert!(claim.allows_navigation(&url("http://example.test/same#new")));
         assert!(claim.note_request(&url("http://example.test/same"), false));
         claim.note_history(Some(&url("http://example.test/same#new")));
         assert_eq!(claim.phase(), Phase::Done);

@@ -219,6 +219,8 @@ struct Delegate {
     documents_started: Cell<u64>,
     /// `reuse` mode: the job's load until its document is the top-level one (see `job_load`).
     claim: RefCell<Option<Claim>>,
+    /// `reuse` mode: this job's barrier document, which must never be the job's result.
+    barrier: RefCell<Option<Url>>,
     crashed: RefCell<Option<String>>,
     console_errors: RefCell<Vec<String>>,
 }
@@ -234,6 +236,7 @@ impl Delegate {
         let barrier = Url::parse(&format!("data:text/html,{}", new_tag()))
             .expect("a data: URL with an alphanumeric body parses");
         *self.claim.borrow_mut() = Some(Claim::new(target, barrier.clone()));
+        *self.barrier.borrow_mut() = Some(barrier.clone());
         barrier
     }
 
@@ -290,9 +293,15 @@ impl WebViewDelegate for Delegate {
         self.update_claim(|claim| claim.note_history(entries.get(current)));
     }
     /// While a claim is held, only the previous job's page can ask (see `job_load`): it must not
-    /// navigate the job's WebView. Dropping the request allows it.
+    /// navigate the job's WebView. The one exception is the barrier replacing itself with the
+    /// job's URL. Dropping the request allows it.
     fn request_navigation(&self, _webview: WebView, request: NavigationRequest) {
-        if self.claim.borrow().is_some() {
+        let denied = self
+            .claim
+            .borrow()
+            .as_ref()
+            .is_some_and(|claim| !claim.allows_navigation(&request.url));
+        if denied {
             request.deny();
         }
     }
@@ -567,6 +576,13 @@ impl Engine {
             .await_job_document(&webview, &delegate, &job_url, deadline)
             .and_then(|()| self.capture(job, &webview, &delegate, start, deadline, &mut result));
         let outcome = outcome.and_then(|shown| {
+            // The barrier leaves no history entry, but its text must never pass as the page.
+            if webview.url().is_some() && webview.url() == *delegate.barrier.borrow() {
+                return Err((
+                    "error",
+                    "the shown document is the internal barrier, not this job's page".into(),
+                ));
+            }
             if let top_document::Shown::Unknown(why) = &shown {
                 result.document_check_warnings.push(why.clone());
             }
@@ -648,8 +664,9 @@ impl Engine {
     /// `reuse` mode: waits until the barrier and then the job's own document is the top-level one
     /// (see `job_load`), re-issuing each load while Servo has not taken it: Servo drops a load
     /// while the WebView has a navigation pending, and a load issued while the same one is
-    /// pending is dropped the same way, so re-issuing never starts a second one. The wait is
-    /// bounded by the job's deadline. A fresh WebView holds no claim.
+    /// pending is dropped the same way (the barrier's `location.replace` too: Servo drops a
+    /// script navigation while one is awaiting approval or pending), so re-issuing never starts a
+    /// second one. The wait is bounded by the job's deadline. A fresh WebView holds no claim.
     fn await_job_document(
         &self,
         webview: &WebView,
@@ -676,8 +693,11 @@ impl Engine {
             }
             match (&phase, barrier) {
                 (Phase::Clearing, Some(barrier)) => webview.load(barrier),
+                // The barrier replaces itself so it leaves no history entry (see `job_load`).
                 (Phase::Waiting, _) => {
-                    webview.load(url.clone());
+                    let target =
+                        serde_json::to_string(url.as_str()).expect("a string serializes to JSON");
+                    webview.evaluate_javascript(format!("location.replace({target})"), |_| {});
                     delegate.update_claim(Claim::note_issued);
                 }
                 _ => {}
