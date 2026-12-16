@@ -369,7 +369,7 @@ def block_strict_misses(s: dict) -> list[str]:
     return out[:-1]
 
 
-def block_det_cause(s: dict) -> str:
+def block_det_cause(s: dict) -> list[str]:
     p0, rm = s["doc"]["p0_det"], s["doc"]["remeasure_none"]
     label = {"servo": "Servo", "chromium": "Chromium"}
     cnt = {e: f"{rm[e]['deterministic']}/{rm[e]['cases']}" for e in ENGINES}
@@ -387,7 +387,7 @@ def block_det_cause(s: dict) -> str:
             out.append(f"The extra {label[e]} case is `{x['case']}`: {x['distinct_png']} images, {where}.")
         for k in rm[e]["fewer"]:
             out.append(f"{label[e]} `{k}` was not deterministic in P0 and is in the re-measure.")
-    return " ".join(out)
+    return [" ".join(out)]  # a block, not inline: a line-leading marker would turn the paragraph into raw HTML
 
 
 def _round(x: float) -> int:

@@ -239,7 +239,10 @@ In the ancestor group the finding landed on a descendant of the target (for exam
 
 ### Cause
 
-<!-- p0_5:det_cause -->P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). The `none` rows below are P0.5's own unstabilized re-measure of the same pages, from the ink-tolerance re-run (see "Ink box tolerance re-run"): Servo **45/48**, Chromium 44/48. The extra Servo case is `h01-canvas-chart@1280x800`: 2 images, which differ in a 43x16 px box (bbox `989,711,43,16`).<!-- /p0_5:det_cause --> In the first P0.5 run h01 gave 1 image, and Chromium instead had one extra case, `v02-settings@390x844` (2 images within the P0 diff tolerance). Which page shows a second image moves between runs.
+<!-- p0_5:det_cause -->
+P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). The `none` rows below are P0.5's own unstabilized re-measure of the same pages, from the ink-tolerance re-run (see "Ink box tolerance re-run"): Servo **45/48**, Chromium 44/48. The extra Servo case is `h01-canvas-chart@1280x800`: 2 images, which differ in a 43x16 px box (bbox `989,711,43,16`).
+<!-- /p0_5:det_cause -->
+In the first P0.5 run h01 gave 1 image, and Chromium instead had one extra case, `v02-settings@390x844` (2 images within the P0 diff tolerance). Which page shows a second image moves between runs.
 
 - **The main cause is h02's infinite CSS animations.** The page has a spinner (0.8 s loop) and a marquee (12 s loop). The changing pixels fall inside those two boxes (bbox `88,106,1104,278` at 1280). Both engines capture whatever frame is current at screenshot time.
 - **Chromium:** turning CSS animations off is enough (`animations` = 1 distinct image in the ablation).
