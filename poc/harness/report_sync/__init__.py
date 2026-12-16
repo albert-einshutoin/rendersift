@@ -17,7 +17,8 @@ Generated parts:
 P0.6's summary.json is not rebuilt: p0_6.analyze reads per-render PNGs and detector output from the run's work
 dir, which is not committed. Its CSVs that summary.json does not repeat (case_diff, finding_diff, determinism,
 throughput, tput_renders, crashes) are inputs or raw rows, not checked against anything. Text outside the
-markers is not checked. Files are compared byte for byte (CSVs keep their \r\n line ends).
+markers is not checked. CSVs are compared byte for byte (they keep their \r\n line ends); Markdown and JSON are
+compared after turning CRLF into LF, so a core.autocrlf checkout is not a difference.
 """
 from __future__ import annotations
 
@@ -132,6 +133,17 @@ def generated() -> tuple[list[tuple[pathlib.Path, str]], list[str]]:
     return _p0() + p05 + _p0_6(), errors
 
 
+def committed(path: pathlib.Path, data: bytes) -> str:
+    """The committed file as the generator would write it, for comparison.
+
+    CSVs are compared byte for byte: Python's csv writes CRLF row ends and Git stores them as such. The Markdown
+    and JSON generators write LF, so a CRLF line end there is a checkout setting (core.autocrlf=true), not a
+    change; only CRLF pairs become LF, so any other byte, a lone CR included, still differs.
+    """
+    text = data.decode()
+    return text if path.suffix == ".csv" else text.replace("\r\n", "\n")
+
+
 def check(write: bool = False) -> int:
     try:
         files, errors = generated()
@@ -141,7 +153,7 @@ def check(write: bool = False) -> int:
         return 1
     stale = 0
     for path, want in files:
-        have = path.read_bytes().decode()
+        have = committed(path, path.read_bytes())
         if have == want:
             continue
         stale += 1
