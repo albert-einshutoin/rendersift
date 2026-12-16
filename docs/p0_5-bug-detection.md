@@ -2,7 +2,7 @@
 
 This report contains measurements only. The question is whether Servo can serve as the fast pre-check of a hybrid setup (Servo inside the agent loop, Chromium as the final check before a PR). The owner decides between: adopt the hybrid, a hybrid limited to some bug types or page kinds, or Plan B.
 
-Blocks between `<!-- p0_5:NAME -->` markers are generated from `poc/results/p0_5/` by `python -m p0_5.analyze`. Do not hand-edit them.
+Blocks between `<!-- p0_5:NAME -->` markers are generated from `poc/results/p0_5/` by `python -m p0_5.analyze`, or from the committed result files alone by `python -m report_sync --write` (run in `poc/harness`; CI runs it as a check). Do not hand-edit them.
 
 ## Reproduce
 
@@ -92,7 +92,7 @@ One JavaScript expression walks the DOM using `getBoundingClientRect`, `getCompu
 ### Rules (fixed before the full run)
 
 - **New finding:** an `after` finding whose `(type, selector)` is absent from `before`, for the same engine and the same run.
-- **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. A strict `selector == #target` rule misses 12 of 40 cases per engine, where the finding landed on a descendant of the target or matched only through the related element; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
+- **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. A strict `selector == #target` rule <!-- p0_5:strict_miss_count -->misses 12 of 40 cases per engine<!-- /p0_5:strict_miss_count -->, where the finding landed on a descendant of the target or matched only through the related element; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
 - **Recall:** detected bug cases / 40. **Servo recall** in the threshold table is measured against the cases Chromium detects.
 - **False positive:** a clean case with ≥ 1 new finding in **any** run.
 - **Agreement:** set comparison of `(type, selector)` keys between engines, on run 0. Reported both for new findings and for all `after` findings.
@@ -208,10 +208,16 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 
 ### How closely the hit lands on the declared target
 
-The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run. The 12 strict misses per engine are the same cases on both engines:
+The headline hit rule is lenient: a finding counts as a hit when it has the right type and the target id appears either on the finding's element or one of its ancestors, or on the related element or one of its ancestors (`ids` / `related_ids` in `rs-detect.js`). The stricter levels below come from the same run, with no re-run.
 
-- **8 match through an ancestor of the finding's element:** b10 `#tabs`, b15 `#menu`, b16 `#dialog` and b20 `#team`, at both viewports. In these cases the finding landed on a descendant of the target (for example a finding on `#tabs > button`). b10 also matches through the related element, which is `#tabs` itself.
-- **4 match only through the overlap's related element:** b03, where the finding is on `#inv-title` and the related element is the target `#price-badge`; and b04, where the finding is on a descendant of `#hero` and the related element is a descendant of the target `#features`. Both are `overlap` cases, which is why overlap is 0/4 at the element level.
+<!-- p0_5:strict_misses -->
+The 12 strict misses per engine are the same cases on both engines:
+
+- **8 match through an ancestor of the finding's element:** b10 `#tabs`, b15 `#menu`, b16 `#dialog` and b20 `#team`, at both viewports.
+- **4 match only through the related element** (type `overlap`): b03 `#price-badge` and b04 `#features`, at both viewports.
+<!-- /p0_5:strict_misses -->
+
+In the ancestor group the finding landed on a descendant of the target (for example a finding on `#tabs > button`). b10 also matches through the related element, which is `#tabs` itself. In the related-element group, b03's finding is on `#inv-title` and the related element is the target `#price-badge`; b04's finding is on a descendant of `#hero` and the related element is a descendant of the target `#features`. That is why overlap is 0/4 at the element level.
 
 <!-- p0_5:match -->
 | Type | Cases | Lenient (headline rule) Servo / Chromium | Element or its ancestor Servo / Chromium | Element itself (strict) Servo / Chromium |
@@ -233,7 +239,7 @@ The headline hit rule is lenient: a finding counts as a hit when it has the righ
 
 ### Cause
 
-P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). The `none` rows below are P0.5's own unstabilized re-measure of the same pages, from the ink-tolerance re-run (see "Ink box tolerance re-run"): Servo **45/48**, Chromium 44/48. The extra Servo case is `h01-canvas-chart@1280x800`: 2 images, which differ in a 43x16 px box (bbox `989,711,43,16`). In the first P0.5 run h01 gave 1 image, and Chromium instead had one extra case, `v02-settings@390x844` (2 images within the P0 diff tolerance). Which page shows a second image moves between runs.
+<!-- p0_5:det_cause -->P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). The `none` rows below are P0.5's own unstabilized re-measure of the same pages, from the ink-tolerance re-run (see "Ink box tolerance re-run"): Servo **45/48**, Chromium 44/48. The extra Servo case is `h01-canvas-chart@1280x800`: 2 images, which differ in a 43x16 px box (bbox `989,711,43,16`).<!-- /p0_5:det_cause --> In the first P0.5 run h01 gave 1 image, and Chromium instead had one extra case, `v02-settings@390x844` (2 images within the P0 diff tolerance). Which page shows a second image moves between runs.
 
 - **The main cause is h02's infinite CSS animations.** The page has a spinner (0.8 s loop) and a marquee (12 s loop). The changing pixels fall inside those two boxes (bbox `88,106,1104,278` at 1280). Both engines capture whatever frame is current at screenshot time.
 - **Chromium:** turning CSS animations off is enough (`animations` = 1 distinct image in the ablation).
@@ -246,7 +252,7 @@ P0 published 46/48 (Servo) and 44/48 (Chromium) deterministic pages without a st
   - **Servo P0.5 pairs:** 9 of 120 render cases (case × variant, 5 runs each) are not pixel-identical. 8 of the 9 are at 390x844 (b08, b12, b18, c08). The cause is not isolated. The changing pixels never move a channel by more than 25. Chromium has 1 of 120 in the re-run (`b08-button-clipped@1280x800/after`, below tolerance) and had 0 in the first run.
 - **Result.**
   - With `full` stabilization, both engines are 100% identical within the P0 tolerance on P0 (10 runs) and P0.5 (5 runs). Detector output is 100% identical.
-  - Exact-pixel identity is lower: Chromium 47/48 P0 and 119/120 P0.5; Servo 48/48 P0 and 111/120 P0.5.
+  - Exact-pixel identity is lower: <!-- p0_5:exact_pixels -->Chromium 47/48 P0 and 119/120 P0.5; Servo 48/48 P0 and 111/120 P0.5<!-- /p0_5:exact_pixels -->.
   - The proposed 100% threshold is therefore **not met** on exact pixels and **met** within tolerance.
   - The owner chose the tolerance rule: deterministic within tolerance (max 7/255 channel drift, findings identical). The largest drift measured is 7/255 (Chromium `v01-board@1280`) and 1/255 on Servo, on the first P0.5 run's PNGs. The re-run tables here prove only 25/255 or less; its maximum drift was not measured.
 
@@ -320,6 +326,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 - Each render includes a fixed 300 ms settle, so 600 ms of every check is that wait.
 - "Time to findings" leaves out the post-capture teardown. Servo's harness spends a fixed 200 ms per render on it (see Method, engine differences items 8 and 9; the timing compares these two setups, not the same rendering backend).
 
+<!-- p0_5:options -->
 | | Servo pre-check | Chromium |
 |---|---|---|
 | Recall (40 bug cases) | 40/40 | 40/40 |
@@ -329,12 +336,13 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 | Warm check, median / p90 (incl. teardown) | 1400 / 1812 ms | 1058 / 1378 ms |
 | Warm time to findings, median / p90 | 968 / 1353 ms | 1045 / 1370 ms |
 | Deterministic within the 25/255 diff tolerance, findings identical, `full` (the 7/255 rule was checked on the first run only, max 1/255 Servo and 7/255 Chromium) | 168/168 | 168/168 |
+<!-- /p0_5:options -->
 
 1. **Adopt the hybrid** (Servo in the agent loop, Chromium before the PR).
    - On these fixtures Servo found every bug Chromium found, with no false positives.
    - **Speed:**
-     - Measured to the detector output, Servo is about 7% faster at the median (−78 ms) and about 1% faster at p90 (−17 ms). In the first P0.5 run the p90 gap was 13% (−167 ms), so the p90 difference is within noise.
-     - Measured to the end of the harness job, Servo is about 32% slower (+342 ms). That gap is the fixed 200 ms per-render teardown in `servo-render`.
+     - Measured to the detector output, Servo is <!-- p0_5:ttf_gap -->about 7% faster at the median (−78 ms) and about 1% faster at p90 (−17 ms)<!-- /p0_5:ttf_gap -->. In the first P0.5 run the p90 gap was 13% (−167 ms), so the p90 difference is within noise.
+     - Measured to the end of the harness job, Servo is <!-- p0_5:check_gap -->about 32% slower (+342 ms)<!-- /p0_5:check_gap -->. That gap is the fixed 200 ms per-render teardown in `servo-render`.
      - A production pre-check would have to remove or overlap that teardown to get the faster figure. This run does not show that it can be removed safely; P0.6 ([p0_6-teardown.md](p0_6-teardown.md)) re-measures it.
      - With 600 ms of every check spent on the fixed settle, the warm speed difference is small either way.
    - **Cost of the two-engine setup:** the `restyle` workaround for Servo, and the single disagreement. On b04@1280, Servo reports an extra `occluded` finding on `#hero > p`. Servo's 5-point sample finds 3 of 5 points covered by `#features > h2`. Chromium does not report the finding, so its count is at most 2 of 5; the detector records counts only above 50%. The `#features > h2` client box is 26 px tall on both engines (`findings.csv`, `overlap` rows), so its height does not explain the difference. The point that flips was not isolated. The `overlap` hit itself agrees.
