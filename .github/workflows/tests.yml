@@ -63,3 +63,39 @@ jobs:
             exit 0
           fi
           uv run --locked python -m unittest discover -s tests -v
+
+  report-data-sync:
+    name: report-data-sync
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: poc/harness
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.4"
+          enable-cache: true
+          cache-dependency-glob: poc/harness/uv.lock
+
+      - name: Keep harness writes out of the repo tree
+        run: |
+          echo "RENDERSIFT_WORK_DIR=$RUNNER_TEMP/rendersift-work" >> "$GITHUB_ENV"
+          echo "P0_CACHE=$RUNNER_TEMP/p0-cache" >> "$GITHUB_ENV"
+
+      - name: Install locked deps
+        run: uv sync --locked
+
+      # Rebuilds summaries and the marked doc blocks from the committed result files only (no benchmark,
+      # no browser) and fails on any difference. Fix locally with `python -m report_sync --write`.
+      - name: Generated report parts match the committed results
+        run: uv run --locked python -m report_sync
+
+      - name: The check left the tree unchanged
+        run: git diff --exit-code
