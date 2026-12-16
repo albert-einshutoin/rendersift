@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import pathlib
 import statistics
@@ -57,16 +58,31 @@ def label_run(out: pathlib.Path, meta: dict, label: str) -> Run:
     return Run(d)
 
 
-def write_rows(path: pathlib.Path, rows: list[dict], empty_header: tuple[str, ...] = ("label",)) -> None:
-    """write_csv for rows whose keys differ (baseline rows lack the vs-baseline columns).
+TPUT_DIFF_HEADER = ("source", "label", "rep", "parallel", "case", "n_missed", "n_extra", "missed", "extra",
+                    "elements", "seq_elements")
 
-    No rows still writes a header, so "no differences" is a file with no data rows, not a missing file.
+
+def rows_csv(rows: list[dict], empty_header: tuple[str, ...] = ("label",)) -> str:
+    """CSV text for rows whose keys differ (baseline rows lack the vs-baseline columns).
+
+    No rows still gives a header, so "no differences" is a file with no data rows, not a missing file.
+    report_sync calls this too, to check the CSVs that summary.json repeats.
     """
     fields = list(dict.fromkeys(k for r in rows for k in r)) or list(empty_header)
-    with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fields, restval="")
-        w.writeheader()
-        w.writerows(rows)
+    f = io.StringIO(newline="")
+    w = csv.DictWriter(f, fields, restval="")
+    w.writeheader()
+    w.writerows(rows)
+    return f.getvalue()
+
+
+def write_rows(path: pathlib.Path, rows: list[dict], empty_header: tuple[str, ...] = ("label",)) -> None:
+    path.write_text(rows_csv(rows, empty_header), newline="")
+
+
+def variant_rows(variants: list[dict]) -> list[dict]:
+    """variants.csv rows: summary.json's variants with dict cells stored as JSON."""
+    return [{k: (json.dumps(v) if isinstance(v, dict) else v) for k, v in s.items()} for s in variants]
 
 
 def as_str(row: dict, keys) -> tuple[str, ...]:
@@ -458,8 +474,7 @@ def main(out: pathlib.Path = RESULTS) -> dict:
             s[f"tput_x{n}_bad"] = f"{sum(r['not_ok'] + r['keys_differ'] for r in got)}/{sum(r['checked'] for r in got)}"
             s[f"tput_x{n}_missed_extra"] = f"{sum(r['missed'] for r in got)}/{sum(r['extra'] for r in got)}"
         variants.append(s)
-    write_rows(out / "variants.csv", [{k: (json.dumps(v) if isinstance(v, dict) else v) for k, v in s.items()}
-                                     for s in variants])
+    write_rows(out / "variants.csv", variant_rows(variants))
     write_rows(out / "case_diff.csv", [d for r in results.values() for d in r["cdiff"]],
                ("label", "vs", "case", "fields", "ref", "new"))
     write_rows(out / "finding_diff.csv", [d for r in results.values() for d in r["fdiff"]],
@@ -471,9 +486,7 @@ def main(out: pathlib.Path = RESULTS) -> dict:
         write_rows(out / "rss_curve.csv", [c for _, curve in recycled.values() for c in curve])
     if tput:
         write_rows(out / "throughput_summary.csv", tput)
-        write_rows(out / "tput_diffs.csv", tput_diffs,
-                   ("source", "label", "rep", "parallel", "case", "n_missed", "n_extra", "missed", "extra", "elements",
-                    "seq_elements"))
+        write_rows(out / "tput_diffs.csv", tput_diffs, TPUT_DIFF_HEADER)
     summary = {"meta": meta, "variants": variants, "rss": [r["rss"] for r in results.values()],
                "throughput": tput, "control": control_rows, "p0_5_drift": p0_5_drift(p05), "tput_mismatch": tput_mismatch, "tput_diffs": tput_diffs, "diag": diag(out),
                "p0_5": {"timing": p05["summary"]["timing"], "recall": p05["summary"]["recall"],

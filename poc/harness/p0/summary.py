@@ -1,14 +1,16 @@
 """Threshold evaluation and markdown blocks from the per-case aggregate.
 
-Every number in docs/p0-feasibility.md that comes from the data is written by `sync_doc`, which replaces the
-`<!-- p0:NAME -->` ... `<!-- /p0:NAME -->` regions with the blocks below. Do not hand-edit inside them.
+`sync_doc` replaces the `<!-- p0:NAME -->` ... `<!-- /p0:NAME -->` regions of docs/p0-feasibility.md with the blocks
+below, and `python -m report_sync` fails CI when they drift from the committed results. Do not hand-edit inside them.
+Prose outside the regions is not checked, so put any new data-derived figure in a block.
 """
 from __future__ import annotations
 
 import pathlib
-import re
 import statistics
 from collections import defaultdict
+
+from . import docblocks
 
 ENGINES = ("servo", "chromium")
 PASS_OUTCOMES = {"success", "js_error"}  # rendered content; JS errors are reported but not a blank/crash
@@ -342,16 +344,13 @@ BLOCKS = {
 }
 
 
+def render_doc(text: str, s: dict, where: str = "doc") -> str:
+    """`text` with each <!-- p0:NAME --> ... <!-- /p0:NAME --> region replaced by the generated block."""
+    return docblocks.fill(text, "p0", {name: (lambda fn=fn: fn(s)) for name, fn in BLOCKS.items()}, where)
+
+
 def sync_doc(doc: pathlib.Path, s: dict) -> None:
-    """Replace each <!-- p0:NAME --> ... <!-- /p0:NAME --> region in `doc` with the generated block."""
-    text = doc.read_text()
-    for name, fn in BLOCKS.items():
-        pat = re.compile(rf"(<!-- p0:{name} -->\n).*?(<!-- /p0:{name} -->)", re.DOTALL)
-        if not pat.search(text):
-            raise ValueError(f"{doc.name}: missing <!-- p0:{name} --> block")
-        body = "\n".join(fn(s)) + "\n"
-        text = pat.sub(lambda m, body=body: m.group(1) + body + m.group(2), text)
-    doc.write_text(text)
+    doc.write_text(render_doc(doc.read_text(), s, doc.name))
 
 
 def to_markdown(s: dict, cases: list[dict]) -> str:
