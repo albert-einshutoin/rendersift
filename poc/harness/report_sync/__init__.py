@@ -10,10 +10,14 @@ Generated parts:
   docs/p0_5-bug-detection.md                 the <!-- p0_5:NAME --> blocks (failure image list included; the
                                              images themselves are only checked to exist, never redrawn)
   poc/results/p0_6/{,default_recycle/}summary.md  P0.6, from summary.json
+  poc/results/p0_6/{,default_recycle/}variants.csv, rss.csv, rss_curve.csv, throughput_summary.csv,
+    tput_diffs.csv                           P0.6, the rows summary.json repeats (only the files the run wrote)
   docs/p0_6-teardown.md                      the <!-- p0_6:NAME --> blocks
 
 P0.6's summary.json is not rebuilt: p0_6.analyze reads per-render PNGs and detector output from the run's work
-dir, which is not committed. Text outside the markers is not checked.
+dir, which is not committed. Its CSVs that summary.json does not repeat (case_diff, finding_diff, determinism,
+throughput, tput_renders, crashes) are inputs or raw rows, not checked against anything. Text outside the
+markers is not checked. Files are compared byte for byte (CSVs keep their \r\n line ends).
 """
 from __future__ import annotations
 
@@ -100,10 +104,20 @@ def _p0_5() -> tuple[list[tuple[pathlib.Path, str]], list[str]]:
 def _p0_6() -> list[tuple[pathlib.Path, str]]:
     from p0_6 import DEFAULT_RESULTS, RESULTS as OUT
     from p0_6 import report as R
+    from p0_6.analyze import TPUT_DIFF_HEADER, rows_csv, variant_rows
 
     out = []
     for d in (OUT, OUT / DEFAULT_RESULTS):
-        out.append((d / "summary.md", R.to_markdown(json.loads((d / "summary.json").read_text()))))
+        s = json.loads((d / "summary.json").read_text())
+        out.append((d / "summary.md", R.to_markdown(s)))
+        # p0_6.analyze writes these CSVs from the same rows it puts in summary.json, so they must match it.
+        out.append((d / "variants.csv", rows_csv(variant_rows(s["variants"]))))
+        out.append((d / "rss.csv", rows_csv(s["rss"])))
+        if s["rss_curve"]:
+            out.append((d / "rss_curve.csv", rows_csv(s["rss_curve"])))
+        if s["throughput"]:
+            out.append((d / "throughput_summary.csv", rows_csv(s["throughput"])))
+            out.append((d / "tput_diffs.csv", rows_csv(s["tput_diffs"], TPUT_DIFF_HEADER)))
     ctx = {"main": json.loads((OUT / "summary.json").read_text()),
            "default": json.loads((OUT / DEFAULT_RESULTS / "summary.json").read_text()),
            "crashes": read_csv(OUT / "crashes" / "crashes.csv")}
@@ -127,13 +141,13 @@ def check(write: bool = False) -> int:
         return 1
     stale = 0
     for path, want in files:
-        have = path.read_text()
+        have = path.read_bytes().decode()
         if have == want:
             continue
         stale += 1
         rel = str(path.relative_to(REPO))
         if write:
-            path.write_text(want)
+            path.write_bytes(want.encode())
             print(f"rewrote {rel}")
         else:
             print("".join(difflib.unified_diff(have.splitlines(True), want.splitlines(True),

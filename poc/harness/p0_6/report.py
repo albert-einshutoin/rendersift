@@ -5,8 +5,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from p0 import docblocks
 
-# The first P0.5 run's counts that P0.6 compares against. That run's CSVs were replaced in the repo by the
-# ink-tolerance re-run, and summary.json["p0_5"] keeps only its timing and rates, so these stay literal.
+# The first P0.5 run's counts that P0.6 compares against. That run's results are in git history (f02b823,
+# poc/results/p0_5/) but were replaced in the current tree by the ink-tolerance re-run, and P0.6's
+# summary.json["p0_5"] keeps only that run's timing and rates. CI checks out one commit, so these stay literal and
+# report_sync does not check them.
 P0_5_FIRST_RUN = {"servo": {"levels": (40, 36, 28), "det": (120, 120, 111)},
                   "chromium": {"levels": (40, 36, 28), "det": (120, 120, 120)}}
 
