@@ -11,6 +11,7 @@ RESULTS = REPO / "poc" / "results" / "p0_5"
 ASSETS = REPO / "docs" / "p0_5-assets"
 DOC = REPO / "docs" / "p0_5-bug-detection.md"
 P0_PAGES = FIXTURES / "pages.json"
+P0_SUMMARY = REPO / "poc" / "results" / "summary.json"  # P0's published counts, quoted in DOC
 
 CSS_STABILIZE = {"animations": True, "transitions": True, "waapi": True, "caret": True}
 FULL_STABILIZE = {**CSS_STABILIZE, "restyle": True}

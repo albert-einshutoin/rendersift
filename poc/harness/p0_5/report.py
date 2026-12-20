@@ -11,10 +11,12 @@ import pathlib
 import re
 import statistics
 from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 from PIL import Image, ImageDraw
 
+from p0 import docblocks
 from p0.metrics import load_rgb
 
 from . import ABLATIONS, ASSETS
@@ -287,40 +289,206 @@ def to_markdown(s: dict) -> str:
     return "\n".join(parts)
 
 
+def render_doc(text: str, s: dict, where: str = "doc") -> str:
+    """`text` with each <!-- p0_5:NAME --> region regenerated. `s` is summary.json plus the in-memory
+    "assets" list and the "doc" extras from `doc_extras` (neither is stored in summary.json)."""
+    blocks = {**BLOCKS, **DOC_BLOCKS}
+    return docblocks.fill(text, "p0_5", {name: (lambda fn=fn: fn(s)) for name, fn in blocks.items()}, where)
+
+
 def sync_doc(doc: pathlib.Path, s: dict) -> None:
-    text = doc.read_text()
-    for name, fn in BLOCKS.items():
-        pat = re.compile(rf"(<!-- p0_5:{name} -->\n).*?(<!-- /p0_5:{name} -->)", re.DOTALL)
-        if not pat.search(text):
-            raise ValueError(f"{doc.name}: missing <!-- p0_5:{name} --> block")
-        text = pat.sub(lambda m: m.group(1) + "\n".join(fn(s)) + "\n" + m.group(2), text)
-    doc.write_text(text)
+    doc.write_text(render_doc(doc.read_text(), s, doc.name))
+
+
+# ---- doc-only blocks: counts the prose of docs/p0_5-bug-detection.md states ------------------------
+def doc_extras(cases: list[dict], det: list[dict], pairs: list[dict], p0: dict) -> dict:
+    """Per-case facts the doc blocks need beyond summary.json. `pairs` is pairs.json["pairs"];
+    `p0` is P0's poc/results/summary.json."""
+    bug = [c for c in cases if c["kind"] == "bug"]
+    misses = {e: {"element": sorted(c["case"] for c in bug if c["engine"] == e and c["hit"] and c["hit_element"]
+                                    and not c["hit_strict"]),
+                  "related": sorted(c["case"] for c in bug if c["engine"] == e and c["hit"] and not c["hit_element"]),
+                  "bug_cases": sum(c["engine"] == e for c in bug)} for e in ENGINES}
+    none = {e: {d["case"]: d for d in det if d["engine"] == e and d["phase"] == "det" and d["mode"] == "none"}
+            for e in ENGINES}
+    p0_unstable = {e: {d["case"] for d in p0["nondeterministic"][e]} for e in ENGINES}
+    remeasure = {e: {"deterministic": sum(d["deterministic"] and d["deterministic_file"] for d in none[e].values()),
+                     "cases": len(none[e]),
+                     "extra": [{"case": k, "distinct_png": d["distinct_png"], "bbox": d["unstable_bbox"]}
+                               for k, d in sorted(none[e].items())
+                               if not (d["deterministic"] and d["deterministic_file"]) and k not in p0_unstable[e]],
+                     "fewer": sorted(k for k in p0_unstable[e]
+                                     if k in none[e] and none[e][k]["deterministic"] and none[e][k]["deterministic_file"])}
+                 for e in ENGINES}
+    return {"strict_misses": misses, "targets": {p["id"]: p["target"] for p in pairs if p.get("target")},
+            "types": {c["case"]: c["type"] for c in bug},
+            "p0_det": {e: {"deterministic": p0["deterministic"][e], "cases": p0["success"][e]["rendered"]} for e in ENGINES},
+            "remeasure_none": remeasure}
+
+
+def _pair(case: str) -> str:
+    return case.split("@")[0]
+
+
+def _by_pair(xs: list[str], targets: dict) -> str:
+    """'b10 `#tabs`, b15 `#menu` and b20 `#team`, at both viewports' (or each case listed when viewports differ)."""
+    vps = defaultdict(list)
+    for c in xs:
+        vps[_pair(c)].append(c.split("@")[1])
+    all_vps = {c.split("@")[1] for c in xs}
+    names = [f"{p.split('-')[0]} `#{targets[p]}`" for p in sorted(vps)]
+    if all(len(v) == 2 and set(v) == all_vps for v in vps.values()):
+        return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + ", at both viewports"
+    return ", ".join(f"`{c}`" for c in xs)
+
+
+def block_strict_miss_count(s: dict) -> str:
+    m = s["doc"]["strict_misses"]
+    n = {e: len(m[e]["element"]) + len(m[e]["related"]) for e in ENGINES}
+    if n["servo"] == n["chromium"] and m["servo"]["bug_cases"] == m["chromium"]["bug_cases"]:
+        return f"misses {n['servo']} of {m['servo']['bug_cases']} cases per engine"
+    return "misses " + " and ".join(f"{n[e]} of {m[e]['bug_cases']} cases on {e}" for e in ENGINES)
+
+
+def block_strict_misses(s: dict) -> list[str]:
+    m, tg, types = s["doc"]["strict_misses"], s["doc"]["targets"], s["doc"]["types"]
+    same = all(m["servo"][k] == m["chromium"][k] for k in ("element", "related"))
+    out = []
+    for e in (("servo",) if same else ENGINES):
+        n = len(m[e]["element"]) + len(m[e]["related"])
+        who = "per engine are the same cases on both engines" if same else f"on {e}"
+        out += [f"The {n} strict misses {who}:", ""]
+        if m[e]["element"]:
+            out.append(f"- **{len(m[e]['element'])} match through an ancestor of the finding's element:** "
+                       f"{_by_pair(m[e]['element'], tg)}.")
+        if m[e]["related"]:
+            kinds = ", ".join(f"`{k}`" for k in sorted({types[c] for c in m[e]["related"]}))
+            out.append(f"- **{len(m[e]['related'])} match only through the related element** (type {kinds}): "
+                       f"{_by_pair(m[e]['related'], tg)}.")
+        out.append("")
+    return out[:-1]
+
+
+def block_det_cause(s: dict) -> list[str]:
+    p0, rm = s["doc"]["p0_det"], s["doc"]["remeasure_none"]
+    label = {"servo": "Servo", "chromium": "Chromium"}
+    cnt = {e: f"{rm[e]['deterministic']}/{rm[e]['cases']}" for e in ENGINES}
+    cnt = {e: (f"**{v}**" if rm[e]["deterministic"] != p0[e]["deterministic"] else v) for e, v in cnt.items()}
+    out = [f"P0 published {p0['servo']['deterministic']}/{p0['servo']['cases']} (Servo) and "
+           f"{p0['chromium']['deterministic']}/{p0['chromium']['cases']} (Chromium) deterministic pages without a "
+           "stabilizer, under its pixel-and-file-hash rule ([p0-feasibility.md](p0-feasibility.md), Determinism). "
+           "The `none` rows below are P0.5's own unstabilized re-measure of the same pages, from the ink-tolerance "
+           f"re-run (see \"Ink box tolerance re-run\"): Servo {cnt['servo']}, Chromium {cnt['chromium']}."]
+    for e in ENGINES:
+        for x in rm[e]["extra"]:
+            box = x["bbox"].split(",")
+            where = (f"which differ in a {box[2]}x{box[3]} px box (bbox `{x['bbox']}`)" if len(box) == 4
+                     else "within the P0 diff tolerance")
+            out.append(f"The extra {label[e]} case is `{x['case']}`: {x['distinct_png']} images, {where}.")
+        for k in rm[e]["fewer"]:
+            out.append(f"{label[e]} `{k}` was not deterministic in P0 and is in the re-measure.")
+    return [" ".join(out)]  # a block, not inline: a line-leading marker would turn the paragraph into raw HTML
+
+
+def _round(x: float) -> int:
+    return int(Decimal(str(x)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _gap(servo: float, chromium: float, where: str = "") -> str:
+    d = Decimal(str(servo)) - Decimal(str(chromium))
+    ms = _round(d)
+    pct = _round(abs(d) / Decimal(str(chromium)) * 100)
+    return (f"about {pct}% {'faster' if d < 0 else 'slower'}{' ' + where if where else ''} "
+            f"({'−' if ms < 0 else '+'}{abs(ms)} ms)")
+
+
+def block_ttf_gap(s: dict) -> str:
+    t = s["timing"]
+    return (_gap(t["servo"]["ttf_median_ms"], t["chromium"]["ttf_median_ms"], "at the median") + " and "
+            + _gap(t["servo"]["ttf_p90_ms"], t["chromium"]["ttf_p90_ms"], "at p90"))
+
+
+def block_check_gap(s: dict) -> str:
+    t = s["timing"]
+    return _gap(t["servo"]["check_median_ms"], t["chromium"]["check_median_ms"])
+
+
+def _det(s: dict, e: str, phase: str, mode: str = "full") -> dict:
+    return next(d for d in s["determinism"] if (d["engine"], d["phase"], d["mode"]) == (e, phase, mode))
+
+
+def block_exact_pixels(s: dict) -> str:
+    return "; ".join(f"{name} {_det(s, e, 'det')['deterministic_png']}/{_det(s, e, 'det')['cases']} P0 and "
+                     f"{_det(s, e, 'pairs')['deterministic_png']}/{_det(s, e, 'pairs')['cases']} P0.5"
+                     for e, name in (("chromium", "Chromium"), ("servo", "Servo")))
+
+
+def block_options(s: dict) -> list[str]:
+    t, a, nb, nc = s["timing"], s["agreement"]["new"], s["n_bug_cases"], s["n_clean_cases"]
+    lv = s["recall_levels"]
+    full = [_det(s, e, p) for e in ENGINES for p in ("det", "pairs")]
+    if any(d["deterministic_findings"] != d["cases"] for d in full):
+        raise ValueError("options table says findings are identical under `full`, but determinism disagrees")
+    tol = {e: (sum(_det(s, e, p)["within_tolerance"] for p in ("det", "pairs")),
+               sum(_det(s, e, p)["cases"] for p in ("det", "pairs"))) for e in ENGINES}
+    loc = {e: nb - len(s["localization_misses"][e]) for e in ENGINES}
+    return [
+        "| | Servo pre-check | Chromium |", "|---|---|---|",
+        f"| Recall ({nb} bug cases) | {lv['servo']['lenient']}/{nb} | {lv['chromium']['lenient']}/{nb} |",
+        f"| False positives ({nc} clean cases) | {len(s['fp_cases']['servo'])}/{nc} | {len(s['fp_cases']['chromium'])}/{nc} |",
+        f"| New findings: match / one engine only | {a['match']} / {a['servo_only']} / {a['chromium_only']} | — |",
+        f"| Localization | {loc['servo']}/{nb} | {loc['chromium']}/{nb} |",
+        f"| Warm check, median / p90 (incl. teardown) | {_round(t['servo']['check_median_ms'])} / {_round(t['servo']['check_p90_ms'])} ms "
+        f"| {_round(t['chromium']['check_median_ms'])} / {_round(t['chromium']['check_p90_ms'])} ms |",
+        f"| Warm time to findings, median / p90 | {_round(t['servo']['ttf_median_ms'])} / {_round(t['servo']['ttf_p90_ms'])} ms "
+        f"| {_round(t['chromium']['ttf_median_ms'])} / {_round(t['chromium']['ttf_p90_ms'])} ms |",
+        "| Deterministic within the 25/255 diff tolerance, findings identical, `full` (the 7/255 rule was checked on the "
+        "first run only, max 1/255 Servo and 7/255 Chromium) "
+        f"| {tol['servo'][0]}/{tol['servo'][1]} | {tol['chromium'][0]}/{tol['chromium'][1]} |",
+    ]
+
+
+DOC_BLOCKS = {"strict_miss_count": block_strict_miss_count, "strict_misses": block_strict_misses,
+              "det_cause": block_det_cause, "exact_pixels": block_exact_pixels, "options": block_options,
+              "ttf_gap": block_ttf_gap, "check_gap": block_check_gap}
 
 
 # ---- failure images ---------------------------------------------------------------------------
-def failure_assets(run, cases: list[dict]) -> list[dict]:
+def failure_cases(cases: list[dict]) -> list[tuple[str, str]]:
+    """(case, why) for each failure image the doc shows, in order, at most MAX_ASSETS. Needs no PNGs."""
     by = {(c["engine"], c["case"]): c for c in cases}
-    todo = []
+    out = []
     for c in cases:
         e, k = c["engine"], c["case"]
         other = by[("chromium" if e == "servo" else "servo", k)]
         if c["kind"] == "clean" and c["fp"]:
-            todo.append((k, f"{e} false positive ({c['new_types']})"))
+            why = f"{e} false positive ({c['new_types']})"
         elif c["kind"] == "bug" and e == "servo" and other["hit"] and not c["hit"]:
-            todo.append((k, "Servo misses a Chromium-detected bug"))
+            why = "Servo misses a Chromium-detected bug"
         elif c["kind"] == "bug" and e == "chromium" and not c["hit"]:
-            todo.append((k, "Chromium misses the bug"))
+            why = "Chromium misses the bug"
         elif c["kind"] == "bug" and c["localized"] is not True:
-            todo.append((k, f"{e} diff does not localize the bug"))
+            why = f"{e} diff does not localize the bug"
+        else:
+            continue
+        if (k, why) not in out and len(out) < MAX_ASSETS:
+            out.append((k, why))
+    return out
+
+
+def asset_name(case: str, why: str) -> str:
+    return re.sub(r"[^a-z0-9_-]+", "_", f"{case}_{why.split()[0]}_{why.split()[1]}".lower()) + ".jpg"
+
+
+def asset_path(case: str, why: str) -> str:
+    """The image link as written in DOC (relative to docs/)."""
+    return f"{ASSETS.name}/{asset_name(case, why)}"
+
+
+def failure_assets(run, cases: list[dict]) -> list[dict]:
     for old in ASSETS.glob("*.jpg"):
         old.unlink()
-    out, seen = [], set()
-    for k, why in todo:
-        if (k, why) in seen or len(out) >= MAX_ASSETS:
-            continue
-        seen.add((k, why))
-        out.append({"case": k, "why": why, "path": sheet(run, k, why)})
-    return out
+    return [{"case": k, "why": why, "path": sheet(run, k, why)} for k, why in failure_cases(cases)]
 
 
 def sheet(run, case: str, why: str) -> str:
@@ -345,6 +513,5 @@ def sheet(run, case: str, why: str) -> str:
         d.text((x + 4, 24), lbl, fill=(30, 30, 30))
         canvas.paste(im, (x, 42))
     ASSETS.mkdir(parents=True, exist_ok=True)
-    name = re.sub(r"[^a-z0-9_-]+", "_", f"{case}_{why.split()[0]}_{why.split()[1]}".lower()) + ".jpg"
-    canvas.save(ASSETS / name, quality=80, optimize=True)  # fresh image: no EXIF / metadata
-    return f"p0_5-assets/{name}"
+    canvas.save(ASSETS / asset_name(case, why), quality=80, optimize=True)  # fresh image: no EXIF / metadata
+    return asset_path(case, why)

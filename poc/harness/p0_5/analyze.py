@@ -34,7 +34,7 @@ from p0.metrics import file_sha, load_rgb
 
 from p0 import recorded_work_dir
 
-from . import DOC, PAIRS_FILE, RESULTS
+from . import DOC, P0_SUMMARY, PAIRS_FILE, RESULTS
 from .bench import diff_mask
 
 ENGINES = ("servo", "chromium")
@@ -239,6 +239,8 @@ def main(out: pathlib.Path = RESULTS, work: pathlib.Path | None = None, write_do
     (out / "summary.md").write_text(report.to_markdown(summary))
     if write_docs:
         summary["assets"] = report.failure_assets(run, cases)
+        summary["doc"] = report.doc_extras(cases, det, json.loads(PAIRS_FILE.read_text())["pairs"],
+                                           json.loads(P0_SUMMARY.read_text()))
         report.sync_doc(DOC, summary)
     print(report.to_markdown(summary))
     return summary

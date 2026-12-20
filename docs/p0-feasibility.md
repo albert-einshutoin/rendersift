@@ -82,7 +82,7 @@ Cold runs take the native capture only. The timeout is 15 s. Visual comparison b
 
 ## Thresholds
 
-Everything between the `p0:` markers in this report is generated from `poc/results/` by `python -m p0.analyze`. Do not edit it by hand.
+Everything between the `p0:` markers in this report is generated from `poc/results/` by `python -m p0.analyze`, or from the committed result files alone by `python -m report_sync --write` (run in `poc/harness`; CI runs it as a check). Do not edit it by hand.
 
 <!-- p0:thresholds -->
 | Criterion | Target | Actual | Met |
