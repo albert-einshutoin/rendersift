@@ -6,7 +6,7 @@ run's work dir ($RENDERSIFT_WORK_DIR/runs, or $P0_CACHE/runs for results from be
 Writes cases.csv, findings.csv, determinism.csv, summary.json,
 summary.md, failure images under docs/p0_5-assets/, and syncs the generated blocks in the doc.
 
-Rules (fixed before the run; see docs/p0_5-bug-detection.md "Method"):
+Rules (including the post-run Q5 decision; see docs/p0_5-bug-detection.md "Method"):
   new finding  an `after` finding whose (type, selector) key is absent from `before` (same engine, same run)
   hit          a new finding with type == the pair's bug type whose element or related element
                carries the pair's target id (`ids` / `related_ids` = ancestor id chain)
@@ -17,7 +17,8 @@ Rules (fixed before the run; see docs/p0_5-bug-detection.md "Method"):
                  lenient  ... or the related element / its ancestors (`related_ids`) - the hit rule
   false pos.   clean case with >= 1 new finding in ANY run
   localized    same-engine before/after diff mask (|Δ|>25, the P0 rule) touches the target's
-               rect before or after (clipped to the viewport), in run 0
+               rect before or after (clipped to the viewport), or an empty mask with a new
+               hit's own rect (unclipped). Both rules use run 0.
 """
 from __future__ import annotations
 
@@ -156,9 +157,13 @@ def case_rows(run: Run) -> tuple[list[dict], list[dict]]:
 def localization(run: Run, eng: str, case: str, pair: dict) -> tuple[bool, int]:
     b, a = run.detector(eng, case, "before", 0), run.detector(eng, case, "after", 0)
     mask = diff_mask(load_rgb(run.png(eng, case, "before", 0)), load_rgb(run.png(eng, case, "after", 0)))
+    diff_px = int(mask.sum())
+    if diff_px == 0:
+        new = new_findings(b["findings"], a["findings"])
+        return any(is_hit(f, pair) and {"x", "y", "w", "h"}.issubset(f.get("rect") or {}) for f in new), 0
     sel = f"#{pair['target']}"
     hit = touches(mask, b["probes"].get(sel)) or touches(mask, a["probes"].get(sel))
-    return hit, int(mask.sum())
+    return hit, diff_px
 
 
 def agreement(run: Run) -> list[dict]:

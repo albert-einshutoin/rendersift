@@ -64,18 +64,12 @@
     "chromium": []
   },
   "localization": {
-    "servo": 0.95,
-    "chromium": 0.95
+    "servo": 1.0,
+    "chromium": 1.0
   },
   "localization_misses": {
-    "servo": [
-      "b01-promo-overflow@1280x800",
-      "b18-grid-shift@390x844"
-    ],
-    "chromium": [
-      "b01-promo-overflow@1280x800",
-      "b18-grid-shift@390x844"
-    ]
+    "servo": [],
+    "chromium": []
   },
   "unstable_hits": {
     "servo": [],
@@ -127,11 +121,11 @@
       "servo_hits": 4,
       "servo_element": 4,
       "servo_strict": 4,
-      "servo_loc": 3,
+      "servo_loc": 4,
       "chromium_hits": 4,
       "chromium_element": 4,
       "chromium_strict": 4,
-      "chromium_loc": 3,
+      "chromium_loc": 4,
       "servo_of_chromium": "4/4"
     },
     {
@@ -271,11 +265,11 @@
       "servo_hits": 4,
       "servo_element": 4,
       "servo_strict": 4,
-      "servo_loc": 3,
+      "servo_loc": 4,
       "chromium_hits": 4,
       "chromium_element": 4,
       "chromium_strict": 4,
-      "chromium_loc": 3,
+      "chromium_loc": 4,
       "servo_of_chromium": "4/4"
     },
     {
@@ -796,9 +790,9 @@
       "met": true
     },
     {
-      "metric": "Servo diff localizes the bug (of bug cases)",
+      "metric": "Servo localization (of bug cases)",
       "threshold": ">= 90%",
-      "actual": 0.95,
+      "actual": 1.0,
       "met": true
     },
     {

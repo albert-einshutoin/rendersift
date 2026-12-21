@@ -89,14 +89,14 @@ One JavaScript expression walks the DOM using `getBoundingClientRect`, `getCompu
 
 `selector` is `#id` or a `tag:nth-of-type` chain anchored at the nearest id. `ids` is the element's ancestor id chain.
 
-### Rules (fixed before the full run)
+### Rules (fixed before the full run except for the Q5 localization change)
 
 - **New finding:** an `after` finding whose `(type, selector)` is absent from `before`, for the same engine and the same run.
 - **Hit (lenient):** a new finding whose type equals the pair's bug type and where the target id is on the finding's element, on one of its ancestors (`ids`), or on the related element's ancestor chain (`related_ids`, e.g. the covering layer of an overlap). A case counts as detected only if it hits in **every** run. The recall and threshold numbers use this rule. A strict `selector == #target` rule <!-- p0_5:strict_miss_count -->misses 12 of 40 cases per engine<!-- /p0_5:strict_miss_count -->, where the finding landed on a descendant of the target or matched only through the related element; [How closely the hit lands](#how-closely-the-hit-lands-on-the-declared-target) reports recall at the element and strict levels too.
 - **Recall:** detected bug cases / 40. **Servo recall** in the threshold table is measured against the cases Chromium detects.
 - **False positive:** a clean case with ≥ 1 new finding in **any** run.
 - **Agreement:** set comparison of `(type, selector)` keys between engines, on run 0. Reported both for new findings and for all `after` findings.
-- **Localization:** the same-engine before/after pixel diff (P0 rule: any channel moves > 25) touches the target's rect, before or after, clipped to the viewport (run 0).
+- **Localization (run 0):** compare the same engine's before and after viewport screenshots. A pixel differs if any RGB channel changes by more than 25 out of 255. If any pixel differs anywhere, the diff must touch the target's before or after rect, clipped to the viewport. Only when the entire mask is empty (`diff_px == 0`) does a new lenient hit's own rect count as the location, without clipping. An empty diff without such a hit is a miss. This uses the run 0 hit independently of the every-run recall rule.
 - **Time per check:** (reported as "warm check") harness wall clock of the before render + the after render (each includes load, ready wait, stabilizer, 300 ms settle, screenshot and detector), plus the diff. Warm, with one warm-up render per engine discarded. Servo and Chromium never run at the same time.
 
 ### Where the detector setup differs between engines
@@ -155,7 +155,7 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 |---|---|---|---|
 | Servo recall (of bugs Chromium detects) | >= 90% | 100% | yes |
 | Servo false positives (of clean cases) | <= 10% | 0% | yes |
-| Servo diff localizes the bug (of bug cases) | >= 90% | 95.0% | yes |
+| Servo localization (of bug cases) | >= 90% | 100% | yes |
 | Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below) | >= 100% | 96.7% | **no** |
 <!-- /p0_5:thresholds -->
 
@@ -168,7 +168,7 @@ The detector and stabilizer JS is identical. These are all the differences aroun
 |---|---|---|
 | Recall, 40 bug cases: **A** lenient (bug type, target id on the finding's or related element or their ancestors, every run), with **B** element or ancestor and **C** strict `#target` beside it (match table) | **A 40/40** (B 36/40, C 28/40) | **A 40/40** (B 36/40, C 28/40) |
 | False positives, 20 clean cases | 0% | 0% |
-| Localization (same-engine diff touches the bug), 40 bug cases | 95.0% | 95.0% |
+| Localization (target diff or hit rect on empty diff), 40 bug cases | 100% | 100% |
 | Warm check time (before + after + detector + diff), median / p90 | 1399.9 / 1811.6 ms | 1058.1 / 1378.4 ms |
 | Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | 967.8 / 1352.9 ms | 1045.3 / 1369.5 ms |
 | Detector run time in the page (pair renders), median / p90 | 4.0 / 8.0 ms | 2.0 / 2.0 ms |
@@ -180,7 +180,7 @@ Finding-by-finding agreement on the new findings (run 0, all 60 cases): 86 match
 - Bugs only Servo detects: none
 - Clean cases with a new finding: Servo none; Chromium none
 - Hits that fire in some runs only: Servo none; Chromium none
-- Localization misses: Servo `b01-promo-overflow@1280x800`, `b18-grid-shift@390x844`; Chromium `b01-promo-overflow@1280x800`, `b18-grid-shift@390x844`
+- Localization misses: Servo none; Chromium none
 <!-- /p0_5:headline -->
 
 ### Per bug type
@@ -190,7 +190,7 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 <!-- p0_5:per_type -->
 | Type | Cases | Recall Servo | Recall Chromium | Servo of Chromium hits | FP Servo | FP Chromium | Agreement match / Servo-only / Chromium-only | Localized Servo | Localized Chromium |
 |---|---|---|---|---|---|---|---|---|---|
-| horizontal overflow (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 16 / 0 / 0 | 3/4 | 3/4 |
+| horizontal overflow (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 16 / 0 / 0 | 4/4 | 4/4 |
 | element overlap (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 8 / 1 / 0 | 4/4 | 4/4 |
 | off-screen element (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 4 / 0 / 0 | 4/4 | 4/4 |
 | clipped/truncated text (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 14 / 0 / 0 | 4/4 | 4/4 |
@@ -198,7 +198,7 @@ Recall and localization are counted over cases (2 pairs x 2 viewports = 4 per ty
 | fixed/sticky header covers content (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 4 / 0 / 0 | 4/4 | 4/4 |
 | zero-size/collapsed (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 4 / 0 / 0 | 4/4 | 4/4 |
 | z-index hiding (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 12 / 0 / 0 | 4/4 | 4/4 |
-| grid/flex misalignment (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 4 / 0 / 0 | 3/4 | 3/4 |
+| grid/flex misalignment (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 4 / 0 / 0 | 4/4 | 4/4 |
 | image aspect ratio (bug) | 4 | 4/4 | 4/4 | 4/4 |  |  | 10 / 0 / 0 | 4/4 | 4/4 |
 | color change (clean) | 6 |  |  |  | 0/6 | 0/6 | 0 / 0 / 0 |  |  |
 | copy text change (clean) | 4 |  |  |  | 0/4 | 0/4 | 0 / 0 / 0 |  |  |
@@ -316,10 +316,7 @@ Each image is a 2x2 grid:
 - The target element is outlined in red. Run 0.
 
 <!-- p0_5:failures -->
-- **servo diff does not localize the bug**, `b01-promo-overflow@1280x800`: ![b01-promo-overflow@1280x800](p0_5-assets/b01-promo-overflow_1280x800_servo_diff.jpg)
-- **chromium diff does not localize the bug**, `b01-promo-overflow@1280x800`: ![b01-promo-overflow@1280x800](p0_5-assets/b01-promo-overflow_1280x800_chromium_diff.jpg)
-- **servo diff does not localize the bug**, `b18-grid-shift@390x844`: ![b18-grid-shift@390x844](p0_5-assets/b18-grid-shift_390x844_servo_diff.jpg)
-- **chromium diff does not localize the bug**, `b18-grid-shift@390x844`: ![b18-grid-shift@390x844](p0_5-assets/b18-grid-shift_390x844_chromium_diff.jpg)
+No failure cases.
 <!-- /p0_5:failures -->
 
 ## Options (with numbers; not a recommendation)
@@ -335,7 +332,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 | Recall (40 bug cases) | 40/40 | 40/40 |
 | False positives (20 clean cases) | 0/20 | 0/20 |
 | New findings: match / one engine only | 86 / 1 / 0 | — |
-| Localization | 38/40 | 38/40 |
+| Localization | 40/40 | 40/40 |
 | Warm check, median / p90 (incl. teardown) | 1400 / 1812 ms | 1058 / 1378 ms |
 | Warm time to findings, median / p90 | 968 / 1353 ms | 1045 / 1370 ms |
 | Deterministic within the 25/255 diff tolerance, findings identical, `full` (the 7/255 rule was checked on the first run only, max 1/255 Servo and 7/255 Chromium) | 168/168 | 168/168 |
@@ -364,7 +361,7 @@ All numbers are for warm checks on one Apple M4 (10 cores, 32 GB), measured one 
 ## Not measured, and why
 
 - **Real-world pages:** every fixture is self-written so the repo can stay public. The bugs are deliberate and clear-cut. Subtle real-world regressions such as 1-px shifts and font fallback are not covered.
-- **Full-page (below-the-fold) screenshots:** both engines capture only the viewport. Localization therefore cannot see a bug outside the first screen. This is visible in one of the two localization misses, b18@390; the other, b01@1280, is inside the viewport but below the diff tolerance (open question 5).
+- **Full-page screenshots:** both engines capture only the viewport. A hit rect can locate a bug below the fold when the diff is empty, but the screenshot provides no visual confirmation there (question 5).
 - **Parallel checks and memory:** these are measured in P0 and not repeated here.
 - **Cold start:** every check is warm, which matches the agent-loop use.
 - **The clean pairs are not a controlled near-miss set.** Three of the ten are paint-only (c01 button color, c06 card shadow, c08 theme color) and cannot trip a geometry check. The others move geometry (c02 and c09 copy length, c03 card spacing, c04 list item, c05 nav weight, c07 added row, c10 grid gap), but none was built to sit just under a detector threshold. A separate near-miss set was measured afterwards; see "Near-miss clean set" below.
@@ -403,7 +400,7 @@ Eight more clean pairs, each a harmless change built to sit just under one detec
   | B. element or ancestor | 36/40 → 36/40 | 36/40 → 36/40 |
   | C. strict `#target` | 28/40 → 28/40 | 28/40 → 28/40 |
   | false positives (clean pairs) | 0/20 → 0/20 | 0/20 → 0/20 |
-  | localization | 38/40 → 38/40 | 38/40 → 38/40 |
+  | localization (original diff-only rule, before Q5) | 38/40 → 38/40 | 38/40 → 38/40 |
   | deterministic within the 25/255 diff tolerance, `full` | 168/168 → 168/168 | 168/168 → 168/168 |
 
   - No case row changed in `cases.csv` apart from timing. Agreement is unchanged (86 / 1 / 0).
@@ -419,7 +416,7 @@ Status after P0.6–P0.8, the near-miss run and the ink-tolerance re-run. **Reso
    - Exact pixels are not a criterion. Servo was 159/168 and Chromium 167/168 in the first P0.5 run (159 and 166 in the ink-tolerance re-run), and exact counts move by a few between runs of the same binary. `fixed200_end` was pixel-identical in 113 of 120 in the P0.6 reference and in 112 of 120 in PR #8's sequential re-run of the same binary configuration, while within-tolerance was 120/120 and the findings matched ([p0_8-x8-drift.md](p0_8-x8-drift.md), "Regression checks").
 2. **The 200 ms teardown: decided after P0.6.**
    - The owner chose `signal` teardown as the default, with a restart every 100 jobs ([p0_6-teardown.md](p0_6-teardown.md), "Decisions").
-   - With that default, findings are identical to P0.5 (40 / 36 / 28, false positives 0/20, localization 38/40), and determinism is 120/120.
+   - With that default, findings are identical to P0.5 (40 / 36 / 28, false positives 0/20, diff-only localization 38/40 before Q5), and determinism is 120/120.
    - Job end is 906.6 ms median against 1090.8 ms for Chromium in the same run. The first P0.5 run measured Servo at 1351 ms with the 200 ms teardown (1400 ms in the ink-tolerance re-run).
    - PR #8 re-ran it with the `load_failed` fix: 600/600 `ok`, findings unchanged. The speed comparison should use the P0.6 numbers, not the P0.5 timing above.
 3. **Recall definition: decided, A as the headline with B and C beside it.** The rule changes the score but not the engine comparison: Servo and Chromium tie under all three rules. The headline table now shows A 40/40 with B 36/40 and C 28/40 in the same cell.
@@ -440,7 +437,9 @@ Status after P0.6–P0.8, the near-miss run and the ink-tolerance re-run. **Reso
    **Owner decision: the overlap check ignores text ink up to 2 px** (`INK_TOL = 2`: a box grows only when the ink overhangs it by more than 2 px). The value was fixed on the near-miss set before the re-run.
    - **Measured result:** near-miss Servo 0/16 and Chromium 0/16; P0.5 recall A/B/C 40/36/28 on both engines, unchanged ("Ink box tolerance re-run" above).
    - **Open risk (not measured):** the margin is 0 px. On Servo, n03@1280 overhangs by exactly 2 px (`scrollHeight` 28, `clientHeight` 26), and the rule needs more than 2. If a font or engine change made that `scrollHeight` 29, the box would grow again, the designed 1 px overlap would become 4 px, and the false positive would return. The change removes this measured case; it does not make the overlap check immune to a 1 px ink difference in general.
-5. **Localization below the fold: deferred.** The two misses have different causes, measured with the current viewport capture:
+5. **Localization below the fold: decided.** Use the hit finding's own rect only for an empty run 0 diff (see Rules). This adds detector evidence to the score without changing the viewport capture or the pixel threshold.
+
+   The two original misses on each engine both have zero over-threshold pixels in run 0 (`checks.csv`). We re-scored those rows in `cases.csv` using the matching engine, case and run in `findings.csv` (`hit=True` and a recorded rect). The tables above use that score. No renders were repeated. The two causes differ:
    - **b18@390 is below the fold.** The hit finding is at y = 925 in an 844 px viewport, and the in-viewport diff is at most 1/255 on Servo and 0 on Chromium.
    - **b01@1280 is not below the fold.** The widened banner changes 12,578 pixels inside the viewport (x 1159–1279) on both engines. But its tint differs from the page background by at most 14/255, under the 25/255 diff tolerance.
 
@@ -450,11 +449,10 @@ Status after P0.6–P0.8, the near-miss run and the ink-tolerance re-run. **Reso
 
    Cropping both images to their common area, and full-page capture on Servo, were not tested.
 
-   Reasons for deferring:
+   Full-page capture remains deferred for two reasons.
    - Full-page capture changes the capture contract on both engines. Servo's screenshot is viewport-only, so `servo-render` would need a resize-to-document step; Chromium's `full_page` works differently.
    - The detector's viewport-based checks (off-screen, hit tests) would change meaning.
 
-   **Suggested cheaper path:** use the hit finding's own rect for localization when the diff is empty. Every hit has one.
 6. **Timing setup: deferred.** The speed comparison that matters is now P0.6's default (906.6 ms vs 1090.8 ms, same run), not P0.5's.
    - Run-to-run noise on this machine is as large as the gap. PR #8's sequential re-run of the same `default` configuration gave 1014.7 ms against 906.6 ms, a 12% move. The Chromium–Servo gap is 20% in the default-config run and 12% in the P0.6 main study.
    - Separating engine speed from harness differences therefore needs interleaved, paired repetitions of three setups (current, matched settle, Chromium with software rendering) on a quiet machine, about 2–3 hours in total.

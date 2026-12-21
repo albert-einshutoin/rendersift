@@ -157,7 +157,7 @@ def thresholds(s: dict) -> list[dict]:
     det_rate = _pct(sum(d["deterministic_png"] for d in after), sum(d["cases"] for d in after))
     rows = [("Servo recall (of bugs Chromium detects)", "servo_recall", s["servo_recall_vs_chromium"], False),
             ("Servo false positives (of clean cases)", "servo_fp", s["fp"]["servo"], True),
-            ("Servo diff localizes the bug (of bug cases)", "servo_localization", s["localization"]["servo"], False),
+            ("Servo localization (of bug cases)", "servo_localization", s["localization"]["servo"], False),
             ("Deterministic output after stabilization, exact pixels (both engines, P0 + P0.5 fixtures; superseded, see below)", "determinism", det_rate, False)]
     return [{"metric": name, "threshold": ("<= " if low else ">= ") + f"{THRESHOLDS[k]:.0%}", "actual": v,
              "met": v is not None and (v <= THRESHOLDS[k] if low else v >= THRESHOLDS[k])} for name, k, v, low in rows]
@@ -188,7 +188,7 @@ def block_headline(s: dict) -> list[str]:
         f"| Recall, {s['n_bug_cases']} bug cases: **A** lenient (bug type, target id on the finding's or related element or their ancestors, every run), "
         f"with **B** element or ancestor and **C** strict `#target` beside it (match table) | {_recall(s, 'servo')} | {_recall(s, 'chromium')} |",
         f"| False positives, {s['n_clean_cases']} clean cases | {_p(s['fp']['servo'])} | {_p(s['fp']['chromium'])} |",
-        f"| Localization (same-engine diff touches the bug), {s['n_bug_cases']} bug cases | {_p(s['localization']['servo'])} | {_p(s['localization']['chromium'])} |",
+        f"| Localization (target diff or hit rect on empty diff), {s['n_bug_cases']} bug cases | {_p(s['localization']['servo'])} | {_p(s['localization']['chromium'])} |",
         f"| Warm check time (before + after + detector + diff), median / p90 | {t['servo']['check_median_ms']} / {t['servo']['check_p90_ms']} ms | {t['chromium']['check_median_ms']} / {t['chromium']['check_p90_ms']} ms |",
         f"| Warm time to findings (same, excluding post-capture teardown; see Method, engine differences item 8), median / p90 | {t['servo']['ttf_median_ms']} / {t['servo']['ttf_p90_ms']} ms | {t['chromium']['ttf_median_ms']} / {t['chromium']['ttf_p90_ms']} ms |",
         f"| Detector run time in the page (pair renders), median / p90 | {t['servo']['detector_median_ms']} / {t['servo']['detector_p90_ms']} ms | {t['chromium']['detector_median_ms']} / {t['chromium']['detector_p90_ms']} ms |",
