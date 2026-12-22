@@ -1,6 +1,6 @@
 engine,case,pair,kind,type,framework,viewport,runs_ok,runs,hit_runs,hit,hit_element,hit_strict,new_findings_max,new_types,fp,localized,diff_px,t_check_med_ms
-servo,b01-promo-overflow@1280x800,b01-promo-overflow,bug,horizontal-overflow,static,1280x800,5,5,5,True,True,True,2,horizontal-overflow,False,False,0,1371.5
-chromium,b01-promo-overflow@1280x800,b01-promo-overflow,bug,horizontal-overflow,static,1280x800,5,5,5,True,True,True,2,horizontal-overflow,False,False,0,1061.6
+servo,b01-promo-overflow@1280x800,b01-promo-overflow,bug,horizontal-overflow,static,1280x800,5,5,5,True,True,True,2,horizontal-overflow,False,True,0,1371.5
+chromium,b01-promo-overflow@1280x800,b01-promo-overflow,bug,horizontal-overflow,static,1280x800,5,5,5,True,True,True,2,horizontal-overflow,False,True,0,1061.6
 servo,b01-promo-overflow@390x844,b01-promo-overflow,bug,horizontal-overflow,static,390x844,5,5,5,True,True,True,2,horizontal-overflow,False,True,13368,1338.8
 chromium,b01-promo-overflow@390x844,b01-promo-overflow,bug,horizontal-overflow,static,390x844,5,5,5,True,True,True,2,horizontal-overflow,False,True,14001,1049.5
 servo,b02-table-overflow@1280x800,b02-table-overflow,bug,horizontal-overflow,react,1280x800,5,5,5,True,True,True,2,horizontal-overflow,False,True,50555,1592.5
@@ -69,8 +69,8 @@ servo,b17-card-misaligned@390x844,b17-card-misaligned,bug,misaligned,static,390x
 chromium,b17-card-misaligned@390x844,b17-card-misaligned,bug,misaligned,static,390x844,5,5,5,True,True,True,1,misaligned,False,True,2391,1015.7
 servo,b18-grid-shift@1280x800,b18-grid-shift,bug,misaligned,react,1280x800,5,5,5,True,True,True,1,misaligned,False,True,21174,1588.1
 chromium,b18-grid-shift@1280x800,b18-grid-shift,bug,misaligned,react,1280x800,5,5,5,True,True,True,1,misaligned,False,True,21411,1450.9
-servo,b18-grid-shift@390x844,b18-grid-shift,bug,misaligned,react,390x844,5,5,5,True,True,True,1,misaligned,False,False,0,1546.1
-chromium,b18-grid-shift@390x844,b18-grid-shift,bug,misaligned,react,390x844,5,5,5,True,True,True,1,misaligned,False,False,0,1349.7
+servo,b18-grid-shift@390x844,b18-grid-shift,bug,misaligned,react,390x844,5,5,5,True,True,True,1,misaligned,False,True,0,1546.1
+chromium,b18-grid-shift@390x844,b18-grid-shift,bug,misaligned,react,390x844,5,5,5,True,True,True,1,misaligned,False,True,0,1349.7
 servo,b19-hero-aspect@1280x800,b19-hero-aspect,bug,aspect-ratio,static,1280x800,5,5,5,True,True,True,1,aspect-ratio,False,True,365771,1331.0
 chromium,b19-hero-aspect@1280x800,b19-hero-aspect,bug,aspect-ratio,static,1280x800,5,5,5,True,True,True,1,aspect-ratio,False,True,365653,1083.7
 servo,b19-hero-aspect@390x844,b19-hero-aspect,bug,aspect-ratio,static,390x844,5,5,5,True,True,True,1,aspect-ratio,False,True,59560,1311.4
